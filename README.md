@@ -228,6 +228,22 @@ docker compose -f deploy/docker-compose.yml stop api worker
 
 随后备份 `app-data`、`steam-config` 和实际 `STEAM_DATA_ROOT`，恢复时检查目录所有权，再执行 `up -d`。
 
+## Windows 视频桌面端（第一期）
+
+`apps/desktop` 提供 WPF + WebView2 客户端，连接同一局域网内的树莓派，把已下载的视频缓存到 PC 后设置为主显示器动态壁纸。树莓派只负责存储和 HTTP 传输，视频解码与桌面渲染都在 PC 上完成，不需要修改现有 Docker 服务，也不需要安装 Lively 等独立壁纸软件。
+
+在 Windows 上双击 `apps/desktop/run.cmd` 即可自动构建并启动；也可以执行：
+
+```bash
+corepack pnpm --filter @wallpaper-manager/desktop build:windows
+```
+
+生成的程序位于 `apps/desktop/bin/WallpaperManagerDesktop.exe`。构建只使用 Windows 自带的 .NET Framework C# 编译器，不需要安装 Rust、.NET SDK 或 Electron；WebView2 SDK 由构建脚本自动下载。运行时要求 64 位 Windows 和 WebView2 Evergreen Runtime（多数 Windows 10／11 已预装）。桌面壁纸使用 WebView2 内嵌播放，并按 Windows 11 24H2 的 Progman 子窗口结构保持在桌面图标下方。
+
+使用时输入 `http://树莓派IP:8083`，点击“连接并读取”，选择视频后即可预览并设为桌面壁纸。设为壁纸时会显示缓存进度，下载完成后使用本地文件循环播放；相同工坊视频再次使用时直接读取缓存，避免重复消耗网络带宽。缓存位于 `%LocalAppData%\WallpaperManager\cache`，停止播放并退出程序后可手动清理。Basic Auth 为可选项，留空时直接请求。站点启用 Authenticator 动态验证码时，在“动态验证码”中输入当前 6 位数字，客户端通过 `/api/auth/login` 获取会话 Cookie，并自动用于列表、预览和缓存下载；动态验证码和 Cookie 都不写入磁盘。带 Basic Auth 的域名应使用 `https://` 地址，并填写账号和密码；密码只保留在本次运行中，不会写入磁盘。预览的认证视频通过仅监听 `127.0.0.1` 的本机转发播放，保留 Range 流式请求，不对外开放代理端口。支持循环播放、暂停、音量／静音和填充／完整画面；管理窗口最小化后壁纸继续播放。点击关闭按钮时默认最小化到任务栏，只有勾选“退出程序并停止桌面壁纸”后确认才会退出并恢复静态壁纸。服务器地址、账号与播放设置保存在当前 Windows 用户的 `%LocalAppData%\WallpaperManager` 中。
+
+第一期仅支持主显示器和已下载的视频类型，建议使用 H.264 MP4；暂不包含 Scene／Web、多显示器、开机恢复和全屏应用自动暂停。无认证的 API 仅限可信局域网使用；公网访问必须使用 HTTPS，并按站点配置使用 Basic Auth 或动态验证码。
+
 ## 本地开发
 
 要求 Node.js `>=22.12.0`，包管理器固定为 pnpm `10.32.1`。
@@ -256,6 +272,7 @@ apps/
   web/                 React 管理界面与 WebWallGL 预览
   api/                 NestJS API
   worker/              BullMQ Worker 与 DepotDownloader
+  desktop/             Windows 原生视频动态壁纸客户端
 packages/
   contracts/           共享 DTO、状态和错误契约
   database/            Prisma Schema、迁移和共享查询

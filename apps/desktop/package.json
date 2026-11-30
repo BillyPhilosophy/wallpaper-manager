@@ -1,0 +1,9 @@
+{
+  "name": "@wallpaper-manager/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
+    "start:windows": "cmd /c run.cmd"
+  }
+}
