@@ -39,6 +39,8 @@ namespace WallpaperManager.Desktop
                     if (!string.IsNullOrWhiteSpace(sessionCookie)) request.Headers.TryAddWithoutValidation("Cookie", sessionCookie);
                     using (HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation))
                     {
+                        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                            throw new AuthenticationRequiredException("会话已失效，请重新验证。");
                         response.EnsureSuccessStatusCode();
                         long? total = response.Content.Headers.ContentLength;
                         try

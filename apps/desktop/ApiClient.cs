@@ -92,6 +92,11 @@ namespace WallpaperManager.Desktop
         }
     }
 
+    public sealed class AuthenticationRequiredException : Exception
+    {
+        public AuthenticationRequiredException(string message) : base(message) { }
+    }
+
     public sealed class ApiClient
     {
         private readonly CookieContainer cookies = new CookieContainer();
@@ -183,7 +188,7 @@ namespace WallpaperManager.Desktop
                 {
                     string body = await response.Content.ReadAsStringAsync();
                     if (response.StatusCode == HttpStatusCode.Unauthorized)
-                        throw new InvalidOperationException("服务器要求认证，请检查 Basic Auth，或输入有效的 6 位动态验证码。");
+                        throw new AuthenticationRequiredException("服务器要求认证，请检查 Basic Auth，或输入有效的 6 位动态验证码。");
                     if (response.StatusCode == HttpStatusCode.NotFound)
                         throw new InvalidOperationException("接口返回 404。当前域名的 API 可能需要使用 HTTPS，或反向代理未转发 /api。");
                     if (!response.IsSuccessStatusCode)

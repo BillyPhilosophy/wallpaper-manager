@@ -46,6 +46,7 @@ namespace WallpaperManager.Desktop
         private string mediaSourceError;
         private int selectionVersion;
         private bool exitConfirmed;
+        private string sessionServer;
 
         public MainWindow()
         {
@@ -261,7 +262,11 @@ namespace WallpaperManager.Desktop
         private async Task<string> PrepareSessionAsync(string server)
         {
             string code = otpInput.Text.Trim();
-            if (code.Length > 0) await api.LoginAsync(server, code, userInput.Text.Trim(), passwordInput.Password);
+            if (code.Length > 0 && sessionServer != server)
+            {
+                await api.LoginAsync(server, code, userInput.Text.Trim(), passwordInput.Password);
+                sessionServer = server;
+            }
             return api.GetCookieHeader(server);
         }
 
@@ -289,6 +294,12 @@ namespace WallpaperManager.Desktop
                 int count = page.items == null ? 0 : page.items.Length;
                 SetStatus(count == 0 ? "没有找到已下载的视频壁纸。请先在网站中下载视频类型壁纸。" :
                     "已读取 " + count + " 张视频壁纸" + (page.total > count ? "，本期最多显示前 100 张" : string.Empty) + "。", false);
+            }
+            catch (AuthenticationRequiredException)
+            {
+                sessionServer = null;
+                wallpaperList.ItemsSource = null;
+                SetStatus("会话已失效，请重新输入当前动态验证码后再次连接。", true);
             }
             catch (Exception error)
             {
@@ -346,6 +357,12 @@ namespace WallpaperManager.Desktop
                 preview.Play();
                 SetStatus("正在缓冲视频。非 faststart 的大文件需要先读取尾部索引，可能需要几十秒。", false);
             }
+            catch (AuthenticationRequiredException)
+            {
+                sessionServer = null;
+                if (nextProxy != null && !ReferenceEquals(nextProxy, previewProxy)) nextProxy.Dispose();
+                if (version == selectionVersion) SetStatus("会话已失效，请重新输入当前动态验证码后再次选择壁纸。", true);
+            }
             catch (Exception error)
             {
                 if (nextProxy != null && !ReferenceEquals(nextProxy, previewProxy)) nextProxy.Dispose();
@@ -372,6 +389,11 @@ namespace WallpaperManager.Desktop
                     userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
                 StopWallpaper();
                 StartWallpaper(item, localFile);
+            }
+            catch (AuthenticationRequiredException)
+            {
+                sessionServer = null;
+                SetStatus("会话已失效，请重新输入当前动态验证码后再次设置壁纸。", true);
             }
             catch (OperationCanceledException)
             {
@@ -520,6 +542,7 @@ namespace WallpaperManager.Desktop
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
+                if (message.Contains("401")) sessionServer = null;
                 mediaSourceError = message;
                 SetStatus(message + "。详细日志：%LocalAppData%\\WallpaperManager\\desktop-media.log", true);
             }));
