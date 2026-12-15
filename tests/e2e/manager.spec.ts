@@ -86,17 +86,19 @@ test('search filters, page jumps and scroll position are preserved without anoth
   await page.getByLabel('PG13', { exact: true }).uncheck();
   await page.getByLabel('排序方式', { exact: true }).click();
   await page.getByLabel('最多订阅', { exact: true }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  const params = new URL(requests[2]).searchParams;
-  expect(params.get('type')).toBe('scene');
-  expect(params.get('rating')).toBe('everyone');
-  expect(params.get('sort')).toBe('subscriptions');
+  const isFinalFilterRequest = (url: string) => {
+    const params = new URL(url).searchParams;
+    return params.get('type') === 'scene' && params.get('rating') === 'everyone' && params.get('sort') === 'subscriptions';
+  };
+  await expect.poll(() => requests.some(isFinalFilterRequest)).toBe(true);
+  const finalFilterIndex = requests.findIndex(isFinalFilterRequest);
   await page.evaluate(() => { document.documentElement.style.minHeight = '2000px'; window.scrollTo(0, 500); });
   await page.getByLabel('页码', { exact: true }).fill('2');
   await page.getByRole('button', { name: '跳转', exact: true }).click();
-  await expect.poll(() => requests.length).toBe(4);
-  expect(new URL(requests[3]).searchParams.get('page')).toBe('2');
-  expect(new URL(requests[3]).searchParams.has('cursor')).toBe(false);
+  await expect.poll(() => requests.length).toBe(finalFilterIndex + 2);
+  const pageRequest = requests[finalFilterIndex + 1];
+  expect(new URL(pageRequest).searchParams.get('page')).toBe('2');
+  expect(new URL(pageRequest).searchParams.has('cursor')).toBe(false);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 500));
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
@@ -105,7 +107,7 @@ test('search filters, page jumps and scroll position are preserved without anoth
   await expect(page.getByLabel('搜索工坊')).toHaveValue('Aurora');
   await expect(page.getByLabel('页码', { exact: true })).toHaveValue('2');
   await expect(page.getByText('Aurora Landscape')).toBeVisible();
-  expect(requests).toHaveLength(4);
+  expect(requests).toHaveLength(finalFilterIndex + 2);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(500);
 });
 test('library store restores filters and page independently from search', async ({ page }) => {

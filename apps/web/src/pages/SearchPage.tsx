@@ -40,10 +40,11 @@ export function SearchPage() {
   useEffect(() => { setPageInput(String(page)); }, [page]);
   useEffect(() => { if (data && page > maxPage) goToPage(maxPage); }, [data, page, maxPage]);
   const pendingScrollRestore = useRef(true);
+  const restoreScrollY = useRef(searchSession.scrollY);
   useEffect(() => {
     let navigating = false;
     const rememberScroll = () => {
-      if (!navigating) { searchSession.scrollY = window.scrollY; saveSearchSession(); }
+      if (!navigating && !pendingScrollRestore.current) { searchSession.scrollY = window.scrollY; saveSearchSession(); }
     };
     const prepareNavigation = () => { navigating = true; };
     const click = (event: MouseEvent) => { if (event.target instanceof Element && event.target.closest('a')) prepareNavigation(); };
@@ -59,7 +60,7 @@ export function SearchPage() {
   useEffect(() => {
     if (loading || !pendingScrollRestore.current) return;
     pendingScrollRestore.current = false;
-    const frame = requestAnimationFrame(() => window.scrollTo(0, searchSession.scrollY));
+    const frame = requestAnimationFrame(() => window.scrollTo(0, restoreScrollY.current));
     return () => cancelAnimationFrame(frame);
   }, [loading]);
   const refresh = () => { invalidateSearch(requestKey); reload(); };
