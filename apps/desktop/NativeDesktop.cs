@@ -57,6 +57,9 @@ namespace WallpaperManager.Desktop
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int index);
 
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hwnd, IntPtr updateRect, IntPtr updateRegion, uint flags);
+
         public static string Attach(IntPtr wallpaper)
         {
             RestoreWallpaperLayer();
@@ -99,14 +102,17 @@ namespace WallpaperManager.Desktop
 
         public static void RestoreWallpaperLayer()
         {
-            if (systemWallpaperLayer != IntPtr.Zero && IsWindow(systemWallpaperLayer))
+            IntPtr progman = FindWindow("Progman", null);
+            IntPtr shellView = progman == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+            IntPtr worker = progman == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+            if (worker == IntPtr.Zero && systemWallpaperLayer != IntPtr.Zero && IsWindow(systemWallpaperLayer)) worker = systemWallpaperLayer;
+            if (worker != IntPtr.Zero)
             {
-                IntPtr progman = FindWindow("Progman", null);
-                IntPtr shellView = progman == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
-                ShowWindow(systemWallpaperLayer, 5);
+                ShowWindow(worker, 5);
                 if (shellView != IntPtr.Zero)
-                    SetWindowPos(systemWallpaperLayer, shellView, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
+                    SetWindowPos(worker, shellView, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate | SwpFrameChanged);
             }
+            if (progman != IntPtr.Zero) RedrawWindow(progman, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0004 | 0x0080 | 0x0100);
             wallpaperLayer = IntPtr.Zero;
             systemWallpaperLayer = IntPtr.Zero;
         }

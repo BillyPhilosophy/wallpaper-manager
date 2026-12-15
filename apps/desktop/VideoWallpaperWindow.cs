@@ -64,8 +64,8 @@ namespace WallpaperManager.Desktop
             {
                 zOrderTimer.Stop();
                 if (inputForwarder != null) inputForwarder.Dispose();
-                webView.Dispose();
-                NativeDesktop.RestoreWallpaperLayer();
+                try { webView.Dispose(); }
+                finally { NativeDesktop.RestoreWallpaperLayer(); }
             };
         }
 
