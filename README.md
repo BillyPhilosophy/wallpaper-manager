@@ -228,9 +228,9 @@ docker compose -f deploy/docker-compose.yml stop api worker
 
 随后备份 `app-data`、`steam-config` 和实际 `STEAM_DATA_ROOT`，恢复时检查目录所有权，再执行 `up -d`。
 
-## Windows 视频桌面端（第一期）
+## Windows 桌面端
 
-`apps/desktop` 提供 WPF + WebView2 客户端，连接同一局域网内的树莓派，把已下载的视频缓存到 PC 后设置为主显示器动态壁纸。树莓派只负责存储和 HTTP 传输，视频解码与桌面渲染都在 PC 上完成，不需要修改现有 Docker 服务，也不需要安装 Lively 等独立壁纸软件。
+`apps/desktop` 提供 WPF + WebView2 客户端，连接树莓派，把已下载的视频、Scene 和 Web 壁纸缓存到 PC 后设置为主显示器动态壁纸。视频使用本地媒体播放；Scene/Web 复用网站的 WebWallGL 与预览协议，支持桌面前台下的鼠标移动、点击、滚轮、暂停、音量和画面适配。树莓派只负责存储和 HTTP 传输，不需要安装 Lively 等独立壁纸软件。服务端需包含 `/api/wallpapers/:workshopId/resources-index` 资源清单接口。
 
 在 Windows 上双击 `apps/desktop/run.cmd` 即可自动构建并启动；也可以执行：
 
@@ -238,11 +238,11 @@ docker compose -f deploy/docker-compose.yml stop api worker
 corepack pnpm --filter @wallpaper-manager/desktop build:windows
 ```
 
-生成的程序位于 `apps/desktop/bin/WallpaperManagerDesktop.exe`。构建只使用 Windows 自带的 .NET Framework C# 编译器，不需要安装 Rust、.NET SDK 或 Electron；WebView2 SDK 由构建脚本自动下载。运行时要求 64 位 Windows 和 WebView2 Evergreen Runtime（多数 Windows 10／11 已预装）。桌面壁纸使用 WebView2 内嵌播放，并按 Windows 11 24H2 的 Progman 子窗口结构保持在桌面图标下方。
+生成的程序位于 `apps/desktop/bin/WallpaperManagerDesktop.exe`。构建使用 Windows 自带的 .NET Framework C# 编译器，不需要安装 Rust、.NET SDK 或 Electron；WebView2 SDK 由构建脚本自动下载，WebWallGL 运行时由 Node.js／pnpm 从现有 Web 项目构建。运行时要求 64 位 Windows 和 WebView2 Evergreen Runtime（多数 Windows 10／11 已预装）。桌面壁纸使用 WebView2 内嵌播放，并按 Windows 11 24H2 的 Progman 子窗口结构保持在桌面图标下方。
 
-使用时输入 `http://树莓派IP:8083`，点击“连接并读取”，选择视频后即可预览并设为桌面壁纸。设为壁纸时会显示缓存进度，下载完成后使用本地文件循环播放；相同工坊视频再次使用时直接读取缓存，避免重复消耗网络带宽。缓存位于 `%LocalAppData%\WallpaperManager\cache`，停止播放并退出程序后可手动清理。Basic Auth 为可选项，留空时直接请求。站点启用 Authenticator 动态验证码时，在“动态验证码”中输入当前 6 位数字，客户端通过 `/api/auth/login` 获取会话 Cookie，登录一次即可复用于列表、预览和缓存下载，只有会话失效返回 401 时才需要重新验证；动态验证码和 Cookie 都不写入磁盘。带 Basic Auth 的域名应使用 `https://` 地址，并填写账号和密码；密码只保留在本次运行中，不会写入磁盘。预览的认证视频通过仅监听 `127.0.0.1` 的本机转发播放，保留 Range 流式请求，不对外开放代理端口。支持循环播放、暂停、音量／静音和填充／完整画面；管理窗口最小化后壁纸继续播放。点击关闭按钮时默认最小化到任务栏，只有勾选“退出程序并停止桌面壁纸”后确认才会退出并恢复静态壁纸。服务器地址、账号与播放设置保存在当前 Windows 用户的 `%LocalAppData%\WallpaperManager` 中。
+使用时输入 `http://树莓派IP:8083`，点击“连接并读取”。年龄分级支持全年龄、PG13、成人和未分级多选，默认只显示全年龄和 PG13，勾选状态会保存。视频在设置前完整缓存为单个文件；Scene/Web 按服务端清单下载全部普通文件到临时目录，全部成功后才生成完成标记并允许设置，未完成缓存不会用于播放。缓存位于 `%LocalAppData%\WallpaperManager\cache`，停止播放并退出程序后可手动清理。Basic Auth 为可选项，留空时直接请求。站点启用 Authenticator 动态验证码时，在“动态验证码”中输入当前 6 位数字，客户端通过 `/api/auth/login` 获取会话 Cookie，登录一次即可复用于列表、预览和缓存下载，只有会话失效返回 401 时才需要重新验证；动态验证码和 Cookie 都不写入磁盘。带 Basic Auth 的域名应使用 `https://` 地址，并填写账号和密码；密码只保留在本次运行中，不会写入磁盘。预览的认证视频通过仅监听 `127.0.0.1` 的本机转发播放，保留 Range 流式请求，不对外开放代理端口。管理窗口最小化后壁纸继续播放，关闭按钮默认最小化，只有勾选退出后才会停止并恢复静态壁纸。
 
-第一期仅支持主显示器和已下载的视频类型，建议使用 H.264 MP4；暂不包含 Scene／Web、多显示器、开机恢复和全屏应用自动暂停。无认证的 API 仅限可信局域网使用；公网访问必须使用 HTTPS，并按站点配置使用 Basic Auth 或动态验证码。
+当前仅支持主显示器，暂不包含多显示器、开机恢复和全屏应用自动暂停。视频建议使用 H.264 MP4；Scene/Web 与网站预览具有相同的 WebWallGL 兼容边界，不保证所有工坊场景与 Wallpaper Engine 完全一致。无认证的 API 仅限可信局域网使用；公网访问必须使用 HTTPS，并按站点配置使用 Basic Auth 或动态验证码。
 
 ## 本地开发
 

@@ -4,7 +4,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { ACTIVE_DOWNLOAD_STATUSES, CONTENT_RATINGS, WALLPAPER_STATUSES, WALLPAPER_TYPES, type DownloadProgress } from '@wallpaper-manager/contracts';
-import { assertWorkshopId, previewDescriptor, resolveResourcePath, safeJobId, wallpaperDirectory } from '@wallpaper-manager/wallpaper-files';
+import { assertWorkshopId, listWallpaperResources, previewDescriptor, resolveResourcePath, safeJobId, wallpaperDirectory } from '@wallpaper-manager/wallpaper-files';
 import { filterValues, Infrastructure, serializeJob, serializeWallpaper } from '../common';
 import { injectWebShim, readWebShim } from './web-shim';
 
@@ -159,6 +159,11 @@ export class WallpapersController {
       if (!entry) { try { const { inspectWallpaper } = await import('@wallpaper-manager/wallpaper-files'); entry = (await inspectWallpaper(wallpaperDirectory(process.env.STEAM_ROOT || './steam-data', id))).entry; } catch { entry = null; } }
     }
     return previewDescriptor(id, wallpaper.type as any, entry, wallpaper.officialPreviewUrl, wallpaper.status === 'downloaded');
+  }
+  @Get('wallpapers/:workshopId/resources-index')
+  async resourcesIndex(@Param('workshopId') id: string) {
+    assertWorkshopId(id);
+    return { workshopId: id, files: await listWallpaperResources(process.env.STEAM_ROOT || './steam-data', id) };
   }
   @Get('wallpapers/:workshopId/resources/{*resourcePath}')
   @Header('Access-Control-Allow-Origin', '*')

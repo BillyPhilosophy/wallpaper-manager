@@ -42,6 +42,20 @@ namespace WallpaperManager.Desktop
     }
 
     [DataContract]
+    public sealed class ResourceManifest
+    {
+        [DataMember] public string workshopId;
+        [DataMember] public ResourceFile[] files;
+    }
+
+    [DataContract]
+    public sealed class ResourceFile
+    {
+        [DataMember] public string path;
+        [DataMember] public long size;
+    }
+
+    [DataContract]
     public sealed class AuthMessage
     {
         [DataMember] public string message;
@@ -55,6 +69,19 @@ namespace WallpaperManager.Desktop
         [DataMember] public double Volume = 0.5;
         [DataMember] public bool Muted = true;
         [DataMember] public bool FillScreen = true;
+        [DataMember] public bool RatingEveryone = true;
+        [DataMember] public bool RatingPg13 = true;
+        [DataMember] public bool RatingMature = false;
+        [DataMember] public bool RatingUnrated = false;
+
+        [OnDeserializing]
+        private void SetDefaults(StreamingContext context)
+        {
+            RatingEveryone = true;
+            RatingPg13 = true;
+            RatingMature = false;
+            RatingUnrated = false;
+        }
     }
 
     public static class SettingsStore
@@ -155,9 +182,21 @@ namespace WallpaperManager.Desktop
 
         public async Task<WallpaperPage> GetVideosAsync(string server, string query, string userName, string password)
         {
-            string url = NormalizeServer(server) + "/api/wallpapers?status=downloaded&type=video&page=1&pageSize=100";
+            string url = NormalizeServer(server) + "/api/wallpapers?status=downloaded&type=video,scene,web&page=1&pageSize=100";
             if (!string.IsNullOrWhiteSpace(query)) url += "&q=" + Uri.EscapeDataString(query.Trim());
             return await GetJsonAsync<WallpaperPage>(url, userName, password);
+        }
+
+        public async Task<PreviewDescriptor> GetDescriptorAsync(string server, string workshopId, string userName, string password)
+        {
+            return await GetJsonAsync<PreviewDescriptor>(NormalizeServer(server) + "/api/wallpapers/" +
+                Uri.EscapeDataString(workshopId) + "/preview-descriptor", userName, password);
+        }
+
+        public async Task<ResourceManifest> GetResourceManifestAsync(string server, string workshopId, string userName, string password)
+        {
+            return await GetJsonAsync<ResourceManifest>(NormalizeServer(server) + "/api/wallpapers/" +
+                Uri.EscapeDataString(workshopId) + "/resources-index", userName, password);
         }
 
         public Task<Uri> GetVideoUriAsync(string server, string workshopId)

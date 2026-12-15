@@ -93,6 +93,13 @@ async function listRegularFiles(root: string, relative = ''): Promise<string[]> 
   }
   return files.sort();
 }
+export interface WallpaperResourceEntry { path: string; size: number }
+export async function listWallpaperResources(steamRoot: string, workshopId: string): Promise<WallpaperResourceEntry[]> {
+  const directory = wallpaperDirectory(steamRoot, workshopId);
+  await assertSafeTree(directory);
+  const files = await listRegularFiles(directory);
+  return Promise.all(files.map(async (relative) => ({ path: relative, size: (await fs.stat(path.join(directory, ...relative.split('/')))).size })));
+}
 async function isRegularFile(file: string): Promise<boolean> { try { return (await fs.lstat(file)).isFile() && !(await fs.lstat(file)).isSymbolicLink(); } catch { return false; } }
 
 export function safeRelativePath(input: string): string {

@@ -37,11 +37,17 @@ namespace WallpaperManager.Desktop
         private readonly CheckBox muteInput = new CheckBox();
         private readonly ComboBox stretchInput = new ComboBox();
         private readonly TextBlock statusText = new TextBlock();
+        private readonly CheckBox everyoneInput = new CheckBox();
+        private readonly CheckBox pg13Input = new CheckBox();
+        private readonly CheckBox matureInput = new CheckBox();
+        private readonly CheckBox unratedInput = new CheckBox();
+        private WallpaperItem[] loadedItems = new WallpaperItem[0];
         private VideoWallpaperWindow wallpaper;
         private AuthenticatedMediaProxy previewProxy;
         private AuthenticatedMediaProxy wallpaperProxy;
         private Uri currentVideoUri;
         private Uri currentRemoteVideoUri;
+        private PreviewDescriptor currentDescriptor;
         private CancellationTokenSource downloadCancellation;
         private string mediaSourceError;
         private int selectionVersion;
@@ -70,6 +76,10 @@ namespace WallpaperManager.Desktop
             System.Windows.Automation.AutomationProperties.SetAutomationId(userInput, "UserName");
             System.Windows.Automation.AutomationProperties.SetAutomationId(passwordInput, "Password");
             System.Windows.Automation.AutomationProperties.SetAutomationId(otpInput, "OneTimeCode");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(everyoneInput, "RatingEveryone");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(pg13Input, "RatingPg13");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(matureInput, "RatingMature");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(unratedInput, "RatingUnrated");
             ApplyButtonStyle(refreshButton, true);
             ApplyButtonStyle(applyButton, true);
             ApplyButtonStyle(stopButton, false);
@@ -79,6 +89,14 @@ namespace WallpaperManager.Desktop
             volumeSlider.Value = settings.Volume;
             muteInput.IsChecked = settings.Muted;
             stretchInput.SelectedIndex = settings.FillScreen ? 0 : 1;
+            everyoneInput.IsChecked = settings.RatingEveryone;
+            pg13Input.IsChecked = settings.RatingPg13;
+            matureInput.IsChecked = settings.RatingMature;
+            unratedInput.IsChecked = settings.RatingUnrated;
+            ConfigureRatingInput(everyoneInput);
+            ConfigureRatingInput(pg13Input);
+            ConfigureRatingInput(matureInput);
+            ConfigureRatingInput(unratedInput);
             refreshButton.Click += async delegate { await RefreshAsync(); };
             searchInput.KeyDown += async delegate(object sender, KeyEventArgs args)
             {
@@ -173,17 +191,31 @@ namespace WallpaperManager.Desktop
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var library = new Grid { Margin = new Thickness(0, 0, 16, 0) };
             library.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            library.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             library.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             searchInput.Padding = new Thickness(10, 8, 10, 8);
             searchInput.Margin = new Thickness(0, 0, 0, 10);
             searchInput.ToolTip = "按标题搜索，回车刷新";
             searchInput.Text = string.Empty;
             library.Children.Add(searchInput);
+            var ratings = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            everyoneInput.Content = "全年龄";
+            pg13Input.Content = "PG13";
+            matureInput.Content = "成人";
+            unratedInput.Content = "未分级";
+            foreach (CheckBox input in new[] { everyoneInput, pg13Input, matureInput, unratedInput })
+            {
+                input.Foreground = Brushes.White;
+                input.Margin = new Thickness(0, 0, 12, 0);
+                ratings.Children.Add(input);
+            }
+            Grid.SetRow(ratings, 1);
+            library.Children.Add(ratings);
             wallpaperList.Background = PanelBrush;
             wallpaperList.BorderThickness = new Thickness(0);
             wallpaperList.Padding = new Thickness(6);
             wallpaperList.ItemTemplate = CreateWallpaperTemplate();
-            Grid.SetRow(wallpaperList, 1);
+            Grid.SetRow(wallpaperList, 2);
             library.Children.Add(wallpaperList);
             content.Children.Add(library);
 
@@ -283,17 +315,20 @@ namespace WallpaperManager.Desktop
                 await PrepareSessionAsync(server);
                 WallpaperPage page = await api.GetVideosAsync(server, searchInput.Text, userInput.Text.Trim(), passwordInput.Password);
                 selectionVersion++;
-                wallpaperList.ItemsSource = page.items ?? new WallpaperItem[0];
+                loadedItems = page.items ?? new WallpaperItem[0];
+                ApplyRatingFilter();
                 currentVideoUri = null;
                 currentRemoteVideoUri = null;
+                currentDescriptor = null;
                 CancelDownload();
                 DisposePreviewProxy();
                 preview.Stop();
                 preview.Close();
                 preview.Source = null;
-                int count = page.items == null ? 0 : page.items.Length;
-                SetStatus(count == 0 ? "没有找到已下载的视频壁纸。请先在网站中下载视频类型壁纸。" :
-                    "已读取 " + count + " 张视频壁纸" + (page.total > count ? "，本期最多显示前 100 张" : string.Empty) + "。", false);
+                int count = loadedItems.Length;
+                int visibleCount = ((WallpaperItem[])wallpaperList.ItemsSource).Length;
+                SetStatus(visibleCount == 0 ? "当前筛选条件下没有壁纸，请调整年龄分级或搜索条件。" :
+                    "显示 " + visibleCount + " / " + count + " 张已缓存支持的壁纸" + (page.total > count ? "，本期最多读取前 100 张" : string.Empty) + "。", false);
             }
             catch (AuthenticationRequiredException)
             {
@@ -319,6 +354,7 @@ namespace WallpaperManager.Desktop
             int version = ++selectionVersion;
             currentVideoUri = null;
             currentRemoteVideoUri = null;
+            currentDescriptor = null;
             CancelDownload();
             mediaSourceError = null;
             DisposePreviewProxy();
@@ -328,11 +364,20 @@ namespace WallpaperManager.Desktop
             UpdateButtons();
             if (item == null) return;
             heading.Text = item.title;
-            details.Text = "工坊 ID " + item.workshopId + " · " + RatingLabel(item.contentRating);
+            details.Text = "工坊 ID " + item.workshopId + " · " + TypeLabel(item.type) + " · " + RatingLabel(item.contentRating);
             SetStatus("正在加载视频预览…", false);
             AuthenticatedMediaProxy nextProxy = null;
             try
             {
+                if (item.type == "scene" || item.type == "web")
+                {
+                    currentDescriptor = await api.GetDescriptorAsync(serverInput.Text, item.workshopId, userInput.Text.Trim(), passwordInput.Password);
+                    if (version != selectionVersion) return;
+                    if (currentDescriptor.mode != "webwallgl" && currentDescriptor.mode != "web-sandbox")
+                        throw new InvalidOperationException(currentDescriptor.message ?? "该壁纸不支持 Scene/Web 实时渲染");
+                    SetStatus((item.type == "scene" ? "Scene" : "Web") + " 壁纸需要完整缓存后才能设置。缓存完成后可在桌面上交互。", false);
+                    return;
+                }
                 string userName = userInput.Text.Trim();
                 string sessionCookie = await PrepareSessionAsync(serverInput.Text);
                 Uri remote = await api.GetVideoUriAsync(serverInput.Text, item.workshopId, userName, passwordInput.Password);
@@ -374,7 +419,7 @@ namespace WallpaperManager.Desktop
         private async void ApplyWallpaper()
         {
             var item = wallpaperList.SelectedItem as WallpaperItem;
-            if (item == null || currentRemoteVideoUri == null) return;
+            if (item == null) return;
             CancelDownload();
             var cancellation = new CancellationTokenSource();
             downloadCancellation = cancellation;
@@ -385,10 +430,31 @@ namespace WallpaperManager.Desktop
                 var progress = new Progress<double>(value => SetStatus(value < 0 ? "正在缓存视频到本地…" :
                     "正在缓存视频到本地 " + value.ToString("0%") + "，完成后自动设为壁纸。", false));
                 string sessionCookie = await PrepareSessionAsync(serverInput.Text);
-                Uri localFile = await VideoCache.GetFileAsync(currentRemoteVideoUri, item.workshopId,
-                    userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
-                StopWallpaper();
-                StartWallpaper(item, localFile);
+                if (currentDescriptor != null && currentDescriptor.mode != "local-video")
+                {
+                    PackageCacheResult package = await PackageCache.GetAsync(api, serverInput.Text, currentDescriptor,
+                        userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
+                    var playbackDescriptor = new PreviewDescriptor
+                    {
+                        workshopId = currentDescriptor.workshopId,
+                        mode = currentDescriptor.mode,
+                        type = currentDescriptor.type,
+                        resourceBaseUrl = package.ResourceBaseUrl,
+                        entry = package.Entry
+                    };
+                    StopWallpaper();
+                    StartWallpaper(item, new VideoWallpaperWindow(playbackDescriptor, package.RootPath,
+                        volumeSlider.Value, muteInput.IsChecked == true, stretchInput.SelectedIndex == 0));
+                }
+                else
+                {
+                    if (currentRemoteVideoUri == null) return;
+                    Uri localFile = await VideoCache.GetFileAsync(currentRemoteVideoUri, item.workshopId,
+                        userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
+                    StopWallpaper();
+                    StartWallpaper(item, new VideoWallpaperWindow(localFile,
+                        volumeSlider.Value, muteInput.IsChecked == true, stretchInput.SelectedIndex == 0));
+                }
             }
             catch (AuthenticationRequiredException)
             {
@@ -410,9 +476,8 @@ namespace WallpaperManager.Desktop
             }
         }
 
-        private void StartWallpaper(WallpaperItem item, Uri source)
+        private void StartWallpaper(WallpaperItem item, VideoWallpaperWindow next)
         {
-            var next = new VideoWallpaperWindow(source, volumeSlider.Value, muteInput.IsChecked == true, stretchInput.SelectedIndex == 0);
             wallpaper = next;
             next.PlaybackFailed += delegate(string message) { SetStatus("桌面播放失败：" + message, true); };
             next.PlaybackStarted += delegate(string info)
@@ -507,9 +572,33 @@ namespace WallpaperManager.Desktop
             SaveSettings();
         }
 
+        private void ConfigureRatingInput(CheckBox input)
+        {
+            RoutedEventHandler changed = delegate
+            {
+                SaveSettings();
+                ApplyRatingFilter();
+            };
+            input.Checked += changed;
+            input.Unchecked += changed;
+        }
+
+        private void ApplyRatingFilter()
+        {
+            var items = new System.Collections.Generic.List<WallpaperItem>();
+            foreach (WallpaperItem item in loadedItems)
+            {
+                bool show = item.contentRating == "everyone" ? everyoneInput.IsChecked == true :
+                    item.contentRating == "pg13" ? pg13Input.IsChecked == true :
+                    item.contentRating == "mature" ? matureInput.IsChecked == true : unratedInput.IsChecked == true;
+                if (show) items.Add(item);
+            }
+            wallpaperList.ItemsSource = items.ToArray();
+        }
+
         private void UpdateButtons()
         {
-            applyButton.IsEnabled = wallpaperList.SelectedItem != null && currentRemoteVideoUri != null;
+            applyButton.IsEnabled = wallpaperList.SelectedItem != null && (currentRemoteVideoUri != null || currentDescriptor != null);
             stopButton.IsEnabled = wallpaper != null;
             pauseButton.IsEnabled = wallpaper != null;
         }
@@ -535,6 +624,10 @@ namespace WallpaperManager.Desktop
             settings.Volume = volumeSlider.Value;
             settings.Muted = muteInput.IsChecked == true;
             settings.FillScreen = stretchInput.SelectedIndex != 1;
+            settings.RatingEveryone = everyoneInput.IsChecked == true;
+            settings.RatingPg13 = pg13Input.IsChecked == true;
+            settings.RatingMature = matureInput.IsChecked == true;
+            settings.RatingUnrated = unratedInput.IsChecked == true;
             SettingsStore.Save(settings);
         }
 
@@ -603,6 +696,14 @@ namespace WallpaperManager.Desktop
             border.AppendChild(content);
             template.VisualTree = border;
             button.Template = template;
+        }
+
+        private static string TypeLabel(string type)
+        {
+            if (type == "video") return "视频";
+            if (type == "scene") return "Scene";
+            if (type == "web") return "Web";
+            return type;
         }
 
         private static string RatingLabel(string rating)

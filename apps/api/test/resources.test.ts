@@ -67,4 +67,24 @@ describe('wallpaper resource HTTP caching', () => {
       await fs.rm(root, { recursive: true, force: true });
     }
   });
+  it('lists every regular resource needed for an offline desktop cache', async () => {
+    const root = await fs.mkdtemp(path.join(tmpdir(), 'wm-resource-index-'));
+    const previousRoot = process.env.STEAM_ROOT;
+    try {
+      const directory = wallpaperDirectory(root, '123');
+      await fs.mkdir(path.join(directory, 'scripts'), { recursive: true });
+      await fs.writeFile(path.join(directory, 'project.json'), '{"type":"web"}');
+      await fs.writeFile(path.join(directory, 'scripts', 'main.js'), '1234');
+      process.env.STEAM_ROOT = root;
+      const controller = new WallpapersController({} as any);
+      const result = await controller.resourcesIndex('123');
+      expect(result).toEqual({ workshopId: '123', files: [
+        { path: 'project.json', size: 14 },
+        { path: 'scripts/main.js', size: 4 },
+      ] });
+    } finally {
+      if (previousRoot === undefined) delete process.env.STEAM_ROOT; else process.env.STEAM_ROOT = previousRoot;
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 });

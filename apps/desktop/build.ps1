@@ -10,7 +10,15 @@ if (-not (Test-Path $compiler)) {
 $output = Join-Path $root 'bin'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 & (Join-Path $root 'Restore-WebView2.ps1')
-$sources = @('App.cs', 'AppIcon.cs', 'ApiClient.cs', 'AuthenticatedMediaProxy.cs', 'CloseConfirmWindow.cs', 'MainWindow.cs', 'NativeDesktop.cs', 'VideoCache.cs', 'VideoWallpaperWindow.cs') | ForEach-Object { Join-Path $root $_ }
+& corepack pnpm --dir (Join-Path $root '..\..') --filter @wallpaper-manager/web build
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$runtime = Join-Path $output 'Runtime'
+if (Test-Path $runtime) { Remove-Item $runtime -Recurse -Force }
+New-Item -ItemType Directory -Force -Path (Join-Path $runtime 'assets') | Out-Null
+Copy-Item (Join-Path $root '..\web\dist\preview.html') $runtime -Force
+Copy-Item (Join-Path $root '..\web\dist\assets\preview-*') (Join-Path $runtime 'assets') -Force
+Copy-Item (Join-Path $root '..\web\dist\assets\modulepreload-*') (Join-Path $runtime 'assets') -Force
+$sources = @('App.cs', 'AppIcon.cs', 'ApiClient.cs', 'AuthenticatedMediaProxy.cs', 'CloseConfirmWindow.cs', 'DesktopInputForwarder.cs', 'MainWindow.cs', 'NativeDesktop.cs', 'PackageCache.cs', 'VideoCache.cs', 'VideoWallpaperWindow.cs') | ForEach-Object { Join-Path $root $_ }
 $framework = Split-Path -Parent $compiler
 $wpf = Join-Path $framework 'WPF'
 $webview = Join-Path $root 'Dependencies\webview2\lib\net462'
