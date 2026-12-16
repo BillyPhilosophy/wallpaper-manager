@@ -238,7 +238,7 @@ docker compose -f deploy/docker-compose.yml stop api worker
 corepack pnpm --filter @wallpaper-manager/desktop build:windows
 ```
 
-生成的程序位于 `apps/desktop/bin/WallpaperManagerDesktop.exe`。构建使用 Windows 自带的 .NET Framework C# 编译器，不需要安装 Rust、.NET SDK 或 Electron；WebView2 SDK 由构建脚本自动下载，WebWallGL 运行时由 Node.js／pnpm 从现有 Web 项目构建。运行时要求 64 位 Windows 和 WebView2 Evergreen Runtime（多数 Windows 10／11 已预装）。桌面壁纸使用 WebView2 内嵌播放，并按 Windows 11 24H2 的 Progman 子窗口结构保持在桌面图标下方。
+生成的程序位于 `apps/desktop/bin/WallpaperManagerDesktop.exe`。构建使用 Windows 自带的 .NET Framework C# 编译器，不需要安装 Rust、.NET SDK 或 Electron；WebView2 SDK 由构建脚本自动下载，WebWallGL 运行时由 Node.js／pnpm 从现有 Web 项目构建。运行时要求 64 位 Windows 和 WebView2 Evergreen Runtime（多数 Windows 10／11 已预装）。桌面壁纸使用 WebView2 内嵌播放；挂载时按实际桌面窗口树探测结构，兼容 Windows 10 1909 等用顶层 WorkerW 承载 SHELLDLL_DefView 的经典布局，也兼容 Windows 11 24H2 起 Progman 直接承载图标的布局，不按 Windows 版本号写死。
 
 启动后首先进入登录页：填写设备地址（局域网填 `http://树莓派IP:8083`，公网使用 HTTPS），按需填写 HTTP Basic Auth 账号/密码和 Authenticator 当前 6 位动态验证码，点击“连接并进入”。验证成功前不会进入壁纸工作台；登录后右上角可随时切换账号或设备。站点未启用 Authenticator 时动态验证码可留空，直接连接。年龄分级支持全年龄、PG13、成人和未分级多选，默认只显示全年龄和 PG13，勾选状态会保存。视频在设置前完整缓存为单个文件；Scene/Web 按服务端清单下载全部普通文件到临时目录，全部成功后才生成完成标记并允许设置，未完成缓存不会用于播放。缓存位于 `%LocalAppData%\WallpaperManager\cache`，停止播放并退出程序后可手动清理。站点启用 Authenticator 时，客户端通过 `/api/auth/login` 获取会话 Cookie，登录一次即可复用于列表、预览和缓存下载，只有会话失效返回 401 时才会弹出重新验证；动态验证码、Basic Auth 密码和会话 Cookie 都不写入磁盘，设备地址和用户名会保存。带 Basic Auth 的域名应使用 `https://` 地址。预览的认证视频通过仅监听 `127.0.0.1` 的本机转发播放，保留 Range 流式请求，不对外开放代理端口。管理窗口最小化后壁纸继续播放，关闭按钮默认最小化，只有勾选退出后才会停止并恢复静态壁纸。
 
