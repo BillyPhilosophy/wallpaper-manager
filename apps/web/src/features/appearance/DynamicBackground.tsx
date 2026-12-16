@@ -6,7 +6,7 @@ import { LivePreview } from '../live-preview/LivePreview';
 import { useAppearance } from './AppearanceContext';
 import { loadRotationWallpapers, nextRotationId } from './rotation';
 
-export function DynamicBackground() {
+export function DynamicBackground({ interactive = false }: { interactive?: boolean }) {
   const { settings, update } = useAppearance();
   const [previewActive, setPreviewActive] = useState(false);
   const [videoEndEligible, setVideoEndEligible] = useState(false);
@@ -41,7 +41,7 @@ export function DynamicBackground() {
     lastAdvance.current = Date.now();
     pendingAdvance.current = false;
     setVideoEndEligible(false);
-  }, [settings.backgroundId, settings.rotationGroupId, settings.rotationIntervalMinutes, settings.rotationOrder, settings.rotationTrigger]);
+  }, [settings.backgroundId, settings.rotationGroupId, settings.rotationIntervalMinutes, settings.rotationOrder, settings.rotationTrigger, interactive]);
   useEffect(() => {
     if (!rotationActive || !rotation.data) return;
     if (rotationItems.length < 2) return;
@@ -54,7 +54,7 @@ export function DynamicBackground() {
   useEffect(() => {
     if (!rotationActive || rotationItems.length < 2) return;
     const advance = (force = false) => {
-      if (document.hidden || previewActive || reducedMotion) {
+      if (document.hidden || previewActive || reducedMotion || interactive) {
         if (force) pendingAdvance.current = true;
         return;
       }
@@ -79,10 +79,10 @@ export function DynamicBackground() {
       document.removeEventListener('visibilitychange', visible);
       window.removeEventListener('wm-background-rotation-next', next);
     };
-  }, [rotationActive, rotationItems, settings.rotationIntervalMinutes, settings.rotationOrder, settings.backgroundId, previewActive, reducedMotion, videoEndMode, videoEndEligible, update]);
+  }, [rotationActive, rotationItems, settings.rotationIntervalMinutes, settings.rotationOrder, settings.backgroundId, previewActive, reducedMotion, videoEndMode, videoEndEligible, interactive, update]);
 
   const data = descriptor.data;
-  return <div className={`dynamic-background${enabled ? ' is-enabled' : ''}`} aria-hidden="true">
+  return <div className={`dynamic-background${enabled ? ' is-enabled' : ''}${interactive ? ' is-interactive' : ''}`} aria-hidden="true">
     {enabled && data?.fallbackPreviewUrl && <img className="background-poster" src={data.fallbackPreviewUrl} alt=""/>}
     {enabled && settings.backgroundMode === 'dynamic' && !reducedMotion && data && <LivePreview descriptor={data} background paused={previewActive} audioEnabled={settings.audioEnabled} autoQuality={settings.autoQuality} backgroundLoop={!videoEndEligible} onEnded={videoEndMode && videoEndEligible ? () => window.dispatchEvent(new Event('wm-background-rotation-next')) : undefined}/>}
     <div className="background-dimming" style={{ opacity: enabled ? settings.dimming / 100 : 0 }}/>

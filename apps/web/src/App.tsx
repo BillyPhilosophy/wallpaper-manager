@@ -42,9 +42,19 @@ export default function App() {
     document.addEventListener('keydown', keyboard);
     return () => document.removeEventListener('keydown', keyboard);
   }, [backgroundAvailable, uiHidden]);
+  useEffect(() => {
+    const message = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== 'wm-preview-escape' || !uiHidden) return;
+      setUiHidden(false);
+      visibilityButton.current?.focus();
+    };
+    window.addEventListener('message', message);
+    return () => window.removeEventListener('message', message);
+  }, [uiHidden]);
 
   return <>
-    <DynamicBackground/>
+    <DynamicBackground interactive={uiHidden}/>
     <div className={`app-shell${uiHidden ? ' is-ui-hidden' : ''}`} aria-hidden={uiHidden} inert={uiHidden}>
       <aside className="sidebar">
         <NavLink className="brand" to="/" aria-label="Wallpaper Atelier 首页"><span className="brand-mark">W</span><span>Wallpaper<small>ATELIER</small></span></NavLink>

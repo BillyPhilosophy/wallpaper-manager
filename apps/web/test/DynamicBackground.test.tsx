@@ -63,4 +63,26 @@ describe('DynamicBackground rotation', () => {
     await act(async () => { previewProps.current.onEnded(); });
     expect(JSON.parse(localStorage.getItem('wallpaper-appearance-v1') || '{}').backgroundId).toBe('102');
   });
+
+  it('pauses rotation while the background is in interactive viewing mode', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    localStorage.setItem('wallpaper-appearance-v1', JSON.stringify(settings()));
+    vi.mocked(api).mockImplementation(async (url: string) => {
+      if (url.startsWith('/wallpapers?')) return { items: wallpapers, page: 1, pageSize: 100, total: 2 };
+      const id = url.match(/wallpapers\/(\d+)\/preview-descriptor/)?.[1] || '101';
+      return { workshopId: id, mode: 'official-preview', type: 'scene', fallbackPreviewUrl: null, degraded: false, message: null } as PreviewDescriptor;
+    });
+    const { container, rerender } = render(<AppearanceProvider><DynamicBackground interactive/></AppearanceProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(container.querySelector('.dynamic-background')?.classList.contains('is-interactive')).toBe(true);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(61000); });
+    expect(JSON.parse(localStorage.getItem('wallpaper-appearance-v1') || '{}').backgroundId).toBe('101');
+
+    rerender(<AppearanceProvider><DynamicBackground interactive={false}/></AppearanceProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(61000); });
+    expect(JSON.parse(localStorage.getItem('wallpaper-appearance-v1') || '{}').backgroundId).toBe('102');
+  });
 });

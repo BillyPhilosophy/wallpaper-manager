@@ -79,7 +79,7 @@ svg { display: block; flex: none; }
 
 .dynamic-background { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .background-poster, .background-renderer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
-.background-dimming { position: absolute; inset: 0; background: rgb(var(--scrim-rgb)); transition: opacity .25s; }
+.background-dimming { position: absolute; inset: 0; background: rgb(var(--scrim-rgb)); pointer-events: none; transition: opacity .25s; }
 .app-shell { position: relative; z-index: 1; display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 
 .sidebar {
@@ -563,6 +563,7 @@ pre { max-height: 300px; overflow: auto; padding: 14px; border-radius: 10px; bac
 
 .app-shell { transition: opacity .25s ease; }
 .app-shell.is-ui-hidden { opacity: 0; pointer-events: none; }
+.dynamic-background.is-interactive .background-renderer { pointer-events: auto; }
 .ui-visibility-toggle { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(10,13,20,.68); color: #eef0f7; font-size: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.2); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .ui-visibility-toggle.is-hidden { background: rgba(10,13,20,.42); }
 @media (max-width: 700px) {

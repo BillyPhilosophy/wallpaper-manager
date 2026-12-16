@@ -3,6 +3,39 @@ import { WebWallGlAdapter, type MountOptions } from './features/live-preview/ada
 import './preview.css';
 
 const host = document.getElementById('preview');
+
+function forwardEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape') window.parent.postMessage({ type: 'wm-preview-escape' }, '*');
+}
+window.addEventListener('keydown', forwardEscape, true);
+
+// Web 壁纸运行在 preview.html 内部的同源 iframe 里；Esc 不会冒泡到外层窗口。
+// 给 WebWallGL 挂进来的 iframe 也补上监听，欣赏背景时才能用 Esc 退出。
+const escapeFrames = new WeakSet<HTMLIFrameElement>();
+const escapeDocuments = new WeakSet<Document>();
+function bridgeFrameEscape() {
+  if (!host) return;
+  host.querySelectorAll('iframe').forEach((frame) => {
+    if (!escapeFrames.has(frame)) {
+      escapeFrames.add(frame);
+      frame.addEventListener('load', bridgeFrameEscape);
+    }
+    try {
+      const doc = frame.contentDocument;
+      if (doc && !escapeDocuments.has(doc)) {
+        escapeDocuments.add(doc);
+        doc.addEventListener('keydown', forwardEscape, true);
+      }
+    } catch {
+      // 严格沙箱下的跨源 iframe 无法访问，保留正常页面交互即可。
+    }
+  });
+}
+if (host) {
+  bridgeFrameEscape();
+  new MutationObserver(bridgeFrameEscape).observe(host, { childList: true, subtree: true });
+}
+
 let engine: WebWallGlAdapter | null = null;
 let generation = 0;
 let manuallyPaused = false;
