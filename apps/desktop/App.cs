@@ -23,7 +23,8 @@ namespace WallpaperManager.Desktop
             var login = new LoginWindow(settings);
             if (login.ShowDialog() != true) return;
 
-            var main = new MainWindow(login.Api, settings, login.InitialPage, login.UserName, login.Password);
+            var main = new MainWindow(login.Api, settings, login.InitialPage, login.UserName, login.Password,
+                login.OfflineMode);
             main.Closed += delegate { application.Shutdown(); };
             application.Run(main);
         }

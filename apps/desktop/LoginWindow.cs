@@ -19,10 +19,12 @@ namespace WallpaperManager.Desktop
         private readonly PasswordBox passwordInput = new PasswordBox();
         private readonly TextBox otpInput = new TextBox();
         private readonly Button signInButton = new Button();
+        private readonly Button offlineButton = new Button();
         private readonly StackPanel basicPanel = new StackPanel();
         private readonly CheckBox basicToggle = new CheckBox();
         private readonly Border noticeBorder = new Border();
         private readonly TextBlock noticeText = new TextBlock();
+        private readonly int offlineWallpaperCount;
         private bool busy;
         private bool closed;
 
@@ -31,6 +33,7 @@ namespace WallpaperManager.Desktop
         public string ServerUrl { get; private set; }
         public string UserName { get; private set; }
         public string Password { get; private set; }
+        public bool OfflineMode { get; private set; }
 
         public LoginWindow(DesktopSettings settings) : this(settings, null) { }
 
@@ -38,10 +41,12 @@ namespace WallpaperManager.Desktop
         {
             this.settings = settings;
             icon = AppIcon.Create();
+            WallpaperPage offlinePage = OfflineLibrary.LoadPage();
+            offlineWallpaperCount = offlinePage == null || offlinePage.items == null ? 0 : offlinePage.items.Length;
             Title = "Wallpaper Atelier · 登录";
             Icon = icon;
             Width = 1000;
-            Height = 670;
+            Height = 720;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -59,6 +64,7 @@ namespace WallpaperManager.Desktop
             System.Windows.Automation.AutomationProperties.SetAutomationId(otpInput, "OneTimeCode");
             System.Windows.Automation.AutomationProperties.SetAutomationId(signInButton, "LoginSubmit");
             System.Windows.Automation.AutomationProperties.SetAutomationId(noticeText, "LoginStatus");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(offlineButton, "OfflineModeButton");
 
             serverInput.Text = settings.ServerUrl ?? string.Empty;
             userInput.Text = settings.UserName ?? string.Empty;
@@ -68,6 +74,7 @@ namespace WallpaperManager.Desktop
             basicToggle.Checked += delegate { basicPanel.Visibility = Visibility.Visible; };
             basicToggle.Unchecked += delegate { basicPanel.Visibility = Visibility.Collapsed; };
             signInButton.Click += async delegate { await SignInAsync(); };
+            offlineButton.Click += delegate { EnterOfflineMode(); };
             otpInput.PreviewTextInput += delegate(object sender, TextCompositionEventArgs args)
             {
                 foreach (char value in args.Text) if (!char.IsDigit(value)) { args.Handled = true; return; }
@@ -306,6 +313,44 @@ namespace WallpaperManager.Desktop
             signInButton.Content = UiTheme.ButtonContent("连接并进入", "\uE72A", UiTheme.AccentInk, 13);
             stack.Children.Add(signInButton);
 
+            if (offlineWallpaperCount > 0)
+            {
+                var offlinePanel = new Border
+                {
+                    Background = UiTheme.Solid("#131C29"),
+                    BorderBrush = UiTheme.Border,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(13, 11, 12, 11),
+                    Margin = new Thickness(0, 14, 0, 0)
+                };
+                var offlineLayout = new Grid();
+                offlineLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                offlineLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var offlineCopy = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+                offlineCopy.Children.Add(new TextBlock { Text = "离线模式", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Solid("#F2CF9C") });
+                offlineCopy.Children.Add(new TextBlock
+                {
+                    Text = "检测到 " + offlineWallpaperCount + " 张本机缓存壁纸，无需登录即可设置。",
+                    FontSize = 10.5,
+                    Foreground = UiTheme.TextSecondary,
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 17,
+                    Margin = new Thickness(0, 3, 0, 0)
+                });
+                offlineLayout.Children.Add(offlineCopy);
+                offlineButton.Style = UiTheme.SecondaryButton;
+                offlineButton.Height = 34;
+                offlineButton.Padding = new Thickness(13, 0, 13, 0);
+                offlineButton.Content = UiTheme.ButtonContent("进入离线壁纸库", "\uE72A", UiTheme.TextPrimary, 11);
+                offlineButton.VerticalAlignment = VerticalAlignment.Center;
+                offlineButton.ToolTip = "不登录，直接使用本机缓存的壁纸";
+                Grid.SetColumn(offlineButton, 1);
+                offlineLayout.Children.Add(offlineButton);
+                offlinePanel.Child = offlineLayout;
+                stack.Children.Add(offlinePanel);
+            }
+
             var footer = new TextBlock
             {
                 Text = "凭据仅用于本次运行，不会写入磁盘。服务器地址会被记住。",
@@ -380,9 +425,27 @@ namespace WallpaperManager.Desktop
             otpInput.IsEnabled = !value;
             basicToggle.IsEnabled = !value;
             signInButton.IsEnabled = !value;
+            offlineButton.IsEnabled = !value;
             signInButton.Content = value
                 ? UiTheme.ButtonContent("正在验证…", null, UiTheme.AccentInk, 13)
                 : UiTheme.ButtonContent("连接并进入", "\uE72A", UiTheme.AccentInk, 13);
+        }
+
+        private void EnterOfflineMode()
+        {
+            if (busy || closed) return;
+            WallpaperPage page = OfflineLibrary.LoadPage();
+            if (page == null || page.items == null || page.items.Length == 0)
+            {
+                ShowNotice("没有找到可用的离线壁纸，请先联网登录并缓存壁纸。", true);
+                return;
+            }
+            OfflineMode = true;
+            InitialPage = page;
+            ServerUrl = settings.ServerUrl ?? string.Empty;
+            UserName = settings.UserName ?? string.Empty;
+            Password = string.Empty;
+            DialogResult = true;
         }
 
         private async Task SignInAsync()

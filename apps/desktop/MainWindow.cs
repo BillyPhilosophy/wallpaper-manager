@@ -73,16 +73,18 @@ namespace WallpaperManager.Desktop
         private bool exitConfirmed;
         private bool applying;
         private bool reloginOpen;
+        private bool offlineMode;
         private Forms.NotifyIcon trayIcon;
         private Forms.ContextMenuStrip trayMenu;
         private Forms.ToolStripMenuItem trayPauseItem;
         private Forms.ToolStripMenuItem trayStopItem;
         private bool trayHintShown;
 
-        public MainWindow(ApiClient api, DesktopSettings settings, WallpaperPage initialPage, string userName, string password)
+        public MainWindow(ApiClient api, DesktopSettings settings, WallpaperPage initialPage, string userName, string password, bool offlineMode = false)
         {
             this.api = api;
             this.settings = settings;
+            this.offlineMode = offlineMode;
             serverUrl = settings.ServerUrl;
             accountUserName = userName ?? string.Empty;
             accountPassword = password ?? string.Empty;
@@ -143,6 +145,8 @@ namespace WallpaperManager.Desktop
             pg13Input.IsChecked = settings.RatingPg13;
             matureInput.IsChecked = settings.RatingMature;
             unratedInput.IsChecked = settings.RatingUnrated;
+            // 离线视频没有保存分级信息，默认把“未分级”也显示出来，避免缓存的视频在离线模式下消失。
+            if (offlineMode) unratedInput.IsChecked = true;
             preview.Volume = volumeSlider.Value;
             preview.IsMuted = muteInput.IsChecked == true;
             ConfigureRatingInput(everyoneInput);
@@ -656,6 +660,15 @@ namespace WallpaperManager.Desktop
 
         private void UpdateAccountDisplay()
         {
+            if (offlineMode)
+            {
+                accountNameText.Text = "离线模式";
+                avatarText.Text = "W";
+                accountServerText.Text = "仅显示本机缓存";
+                switchAccountButton.Content = "联网登录";
+                switchAccountButton.ToolTip = "登录设备或切换账号";
+                return;
+            }
             string name = string.IsNullOrWhiteSpace(accountUserName) ? "已连接设备" : accountUserName;
             accountNameText.Text = name;
             avatarText.Text = string.IsNullOrWhiteSpace(accountUserName) ? "W" : accountUserName.Substring(0, 1).ToUpperInvariant();
@@ -667,6 +680,7 @@ namespace WallpaperManager.Desktop
             }
             catch { }
             accountServerText.Text = serverLabel;
+            switchAccountButton.Content = "切换账号";
             switchAccountButton.ToolTip = "当前设备：" + serverUrl;
         }
 
@@ -700,12 +714,23 @@ namespace WallpaperManager.Desktop
         private void ApplyPage(WallpaperPage page)
         {
             loadedItems = page == null || page.items == null ? new WallpaperItem[0] : page.items;
+            if (!offlineMode) OfflineLibrary.RememberServerItems(loadedItems);
             ApplyRatingFilter();
             int count = loadedItems.Length;
             int visibleCount = wallpaperList.ItemsSource == null ? 0 : ((WallpaperItem[])wallpaperList.ItemsSource).Length;
-            SetStatus(visibleCount == 0
-                ? (count == 0 ? "设备上还没有已下载的壁纸。先在 Web 端下载喜欢的作品。" : "当前筛选条件下没有壁纸，请调整年龄分级或搜索条件。")
-                : "显示 " + visibleCount + " / " + count + " 张已缓存支持的壁纸" + (page != null && page.total > count ? "，本期最多读取前 100 张" : string.Empty) + "。", false);
+            if (offlineMode)
+            {
+                SetStatus(count == 0
+                    ? "没有找到可用的本机离线壁纸。请先联网登录并缓存壁纸。"
+                    : (visibleCount == 0 ? "当前筛选条件下没有离线壁纸，请调整年龄分级或搜索条件。"
+                        : "离线模式：显示 " + visibleCount + " / " + count + " 张本机缓存壁纸。"), false);
+            }
+            else
+            {
+                SetStatus(visibleCount == 0
+                    ? (count == 0 ? "设备上还没有已下载的壁纸。先在 Web 端下载喜欢的作品。" : "当前筛选条件下没有壁纸，请调整年龄分级或搜索条件。")
+                    : "显示 " + visibleCount + " / " + count + " 张已缓存支持的壁纸" + (page != null && page.total > count ? "，本期最多读取前 100 张" : string.Empty) + "。", false);
+            }
             UpdateButtons();
         }
 
@@ -748,6 +773,14 @@ namespace WallpaperManager.Desktop
 
         private async Task RefreshAsync(bool canRelogin = true)
         {
+            if (offlineMode)
+            {
+                selectionVersion++;
+                ResetPreviewAll();
+                SetStatus("正在读取本机离线缓存…", false);
+                ApplyPage(OfflineLibrary.LoadPage());
+                return;
+            }
             refreshButton.IsEnabled = false;
             bool expired = false;
             try
@@ -803,6 +836,32 @@ namespace WallpaperManager.Desktop
             bool expired = false;
             try
             {
+                if (offlineMode)
+                {
+                    if (item.type == "scene" || item.type == "web")
+                    {
+                        currentDescriptor = OfflineLibrary.LoadDescriptor(item);
+                        if (currentDescriptor == null)
+                            throw new InvalidOperationException("找不到这张壁纸的完整离线缓存，请重新登录并缓存壁纸。");
+                        ShowStage(item.type == "scene" ? "\uE714" : "\uE774",
+                            item.type == "scene" ? "Scene 壁纸 · 离线缓存" : "Web 壁纸 · 离线缓存",
+                            "已在本机找到完整缓存，可以直接设为桌面壁纸。");
+                        SetStatus("离线模式：" + (item.type == "scene" ? "Scene" : "Web") + " 壁纸已缓存，可直接设置。", false);
+                        return;
+                    }
+                    Uri localVideo = OfflineLibrary.FindCachedVideo(item.workshopId);
+                    if (localVideo == null)
+                        throw new InvalidOperationException("找不到这张壁纸的离线视频文件，请重新登录并缓存壁纸。");
+                    currentVideoUri = localVideo;
+                    currentRemoteVideoUri = localVideo;
+                    ShowStage("\uE768", "正在读取本地视频…", "离线模式使用本机缓存播放。");
+                    preview.Source = localVideo;
+                    preview.Volume = volumeSlider.Value;
+                    preview.IsMuted = muteInput.IsChecked == true;
+                    preview.Play();
+                    SetStatus("离线模式：正在读取本地视频。", false);
+                    return;
+                }
                 if (item.type == "scene" || item.type == "web")
                 {
                     currentDescriptor = await api.GetDescriptorAsync(serverUrl, item.workshopId, accountUserName, accountPassword);
@@ -946,6 +1005,7 @@ namespace WallpaperManager.Desktop
                 serverUrl = login.ServerUrl;
                 accountUserName = login.UserName;
                 accountPassword = login.Password;
+                offlineMode = login.OfflineMode;
                 UpdateAccountDisplay();
                 searchInput.Text = string.Empty;
                 selectionVersion++;
@@ -971,7 +1031,15 @@ namespace WallpaperManager.Desktop
                 serverUrl = login.ServerUrl;
                 accountUserName = login.UserName;
                 accountPassword = login.Password;
+                offlineMode = login.OfflineMode;
                 UpdateAccountDisplay();
+                if (offlineMode)
+                {
+                    searchInput.Text = string.Empty;
+                    selectionVersion++;
+                    ResetPreviewAll();
+                    ApplyPage(login.InitialPage);
+                }
                 return true;
             }
             finally
@@ -1202,11 +1270,19 @@ namespace WallpaperManager.Desktop
         private void ApplyRatingFilter()
         {
             var items = new System.Collections.Generic.List<WallpaperItem>();
+            string query = offlineMode ? (searchInput.Text ?? string.Empty).Trim() : string.Empty;
             foreach (WallpaperItem item in loadedItems)
             {
                 bool show = item.contentRating == "everyone" ? everyoneInput.IsChecked == true :
                     item.contentRating == "pg13" ? pg13Input.IsChecked == true :
                     item.contentRating == "mature" ? matureInput.IsChecked == true : unratedInput.IsChecked == true;
+                if (show && query.Length > 0)
+                {
+                    string title = item.title ?? string.Empty;
+                    string id = item.workshopId ?? string.Empty;
+                    show = title.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
+                        id.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                }
                 if (show) items.Add(item);
             }
             wallpaperList.ItemsSource = items.ToArray();
@@ -1217,7 +1293,9 @@ namespace WallpaperManager.Desktop
             {
                 libraryEmptyState.Visibility = Visibility.Visible;
                 libraryEmptyTitle.Text = total == 0 ? "还没有可用的壁纸" : "没有符合条件的壁纸";
-                libraryEmptyHint.Text = total == 0 ? "连接设备并下载壁纸后，这里会出现已缓存的作品。" : "试试调整搜索关键词或年龄分级筛选。";
+                libraryEmptyHint.Text = total == 0
+                    ? (offlineMode ? "离线模式只显示已经完整缓存到本机的壁纸。请先联网登录并缓存。" : "连接设备并下载壁纸后，这里会出现已缓存的作品。")
+                    : "试试调整搜索关键词或年龄分级筛选。";
             }
             else
             {

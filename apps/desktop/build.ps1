@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $runtime 'assets') | Out-Nu
 Copy-Item (Join-Path $root '..\web\dist\preview.html') $runtime -Force
 Copy-Item (Join-Path $root '..\web\dist\assets\preview-*') (Join-Path $runtime 'assets') -Force
 Copy-Item (Join-Path $root '..\web\dist\assets\modulepreload-*') (Join-Path $runtime 'assets') -Force
-$sources = @('App.cs', 'AppIcon.cs', 'ApiClient.cs', 'AuthenticatedMediaProxy.cs', 'DesktopInputForwarder.cs', 'LoginWindow.cs', 'MainWindow.cs', 'NativeDesktop.cs', 'PackageCache.cs', 'UiTheme.cs', 'VideoCache.cs', 'VideoWallpaperWindow.cs') | ForEach-Object { Join-Path $root $_ }
+$sources = @('App.cs', 'AppIcon.cs', 'ApiClient.cs', 'AuthenticatedMediaProxy.cs', 'DesktopInputForwarder.cs', 'LoginWindow.cs', 'MainWindow.cs', 'NativeDesktop.cs', 'OfflineLibrary.cs', 'PackageCache.cs', 'UiTheme.cs', 'VideoCache.cs', 'VideoWallpaperWindow.cs') | ForEach-Object { Join-Path $root $_ }
 $framework = Split-Path -Parent $compiler
 $wpf = Join-Path $framework 'WPF'
 $webview = Join-Path $root 'Dependencies\webview2\lib\net462'
