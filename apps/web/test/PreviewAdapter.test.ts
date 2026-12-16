@@ -13,7 +13,7 @@ let instance: SceneInstance;
 describe('WebWallGlAdapter', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    instance = { pushPointer: vi.fn(), pointerLeave: vi.fn(), release: vi.fn(), destroy: vi.fn(), pause: vi.fn(), resume: vi.fn(), setVolume: vi.fn(), setFit: vi.fn(), getQuality: vi.fn(() => ({ antiAliasing: 'off', particles: 'high', postProcessing: 'high' })), stats: { fps: 45, running: true } } as unknown as SceneInstance;
+    instance = { pushPointer: vi.fn(), pushWheel: vi.fn(), pointerLeave: vi.fn(), release: vi.fn(), destroy: vi.fn(), pause: vi.fn(), resume: vi.fn(), setVolume: vi.fn(), setFit: vi.fn(), getQuality: vi.fn(() => ({ antiAliasing: 'off', particles: 'high', postProcessing: 'high' })), stats: { fps: 45, running: true } } as unknown as SceneInstance;
     vi.mocked(mount).mockResolvedValue(instance);
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 0; });
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -28,13 +28,16 @@ describe('WebWallGlAdapter', () => {
     expect(vi.mocked(mount).mock.calls[0][1]).toMatchObject({ fit: 'contain', scripts: true, webSandbox: 'legacy' });
 
     fireEvent.mouseMove(container, { clientX: 110, clientY: 70, buttons: 0 });
-    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 0);
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 0, 0);
     fireEvent.mouseDown(container, { clientX: 110, clientY: 70, button: 0 });
-    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 1);
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 1, 0);
     fireEvent.mouseUp(window, { clientX: 110, clientY: 70, button: 0 });
-    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 1);
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 1, 0);
     await vi.advanceTimersByTimeAsync(20);
-    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 0);
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.5, 0.5, 0, 0);
+
+    fireEvent.wheel(container, { deltaX: 3, deltaY: 120, deltaMode: 0, ctrlKey: true });
+    expect(instance.pushWheel).toHaveBeenLastCalledWith(3, 120, 0, 1);
 
     fireEvent.mouseLeave(container);
     expect(instance.pointerLeave).toHaveBeenCalledOnce();
@@ -60,6 +63,29 @@ describe('WebWallGlAdapter', () => {
     adapter.setFit('contain');
     expect(instance.setFit).toHaveBeenCalledWith('contain');
     expect(adapter.getQualityState()).toMatchObject({ postProcessing: 'high', fps: 45, running: true });
+    await adapter.unmount();
+  });
+
+  it('bridges pointer and wheel input for web wallpapers', async () => {
+    const adapter = new WebWallGlAdapter();
+    const container = document.createElement('div');
+    container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect;
+    await adapter.mount(container, { ...descriptor, type: 'web', entry: 'index.html' });
+    expect(vi.mocked(mount).mock.calls[0][1]).toMatchObject({ scripts: false, webSandbox: 'legacy' });
+
+    fireEvent.mouseMove(container, { clientX: 250, clientY: 250, buttons: 0 });
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.25, 0.5, 0, 0);
+    fireEvent.mouseDown(container, { clientX: 250, clientY: 250, button: 0, shiftKey: true });
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.25, 0.5, 1, 2);
+    fireEvent.mouseUp(window, { clientX: 250, clientY: 250, button: 0 });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(instance.pushPointer).toHaveBeenLastCalledWith(0.25, 0.5, 0, 0);
+
+    fireEvent.wheel(container, { deltaX: 0, deltaY: -120, deltaMode: 0 });
+    expect(instance.pushWheel).toHaveBeenLastCalledWith(0, -120, 0, 0);
+
+    fireEvent.mouseLeave(container);
+    expect(instance.pointerLeave).toHaveBeenCalledOnce();
     await adapter.unmount();
   });
 });

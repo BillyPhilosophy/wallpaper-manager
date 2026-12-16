@@ -11,16 +11,21 @@ export class WebWallGlAdapter implements LivePreviewAdapter {
     const options: WebWallGlMountOptions = { source: httpSource(descriptor.resourceBaseUrl), fit: mountOptions.fit || 'contain', scripts: descriptor.type === 'scene', fps: mountOptions.fps || 45, autoQuality: mountOptions.autoQuality !== false, webSandbox: 'legacy' };
     const instance = await mount(container, options);
     this.instance = instance;
-    if (descriptor.type === 'scene' && mountOptions.interactive !== false) this.bindPointer(container, instance);
+    // Scene 画布和 Web iframe 都支持 WebWallGL 的外部指针通道 pushPointer()。
+    // 桌面壁纸窗口是鼠标穿透的（WS_EX_TRANSPARENT），收不到真实的 DOM 指针事件，
+    // 只能由桌面端钩子把指针喂进来，因此两种类型都要建立这条桥。
+    if (mountOptions.interactive !== false) this.bindPointer(container, instance);
   }
   private bindPointer(container: HTMLElement, instance: SceneInstance): void {
-    let pending: { u: number; v: number; buttons: number } | null = null;
+    let pending: { u: number; v: number; buttons: number; mods: number } | null = null;
     let frame = 0;
     let downAt = 0;
     let releaseTimer: number | null = null;
+    const modifiers = (event: MouseEvent) =>
+      (event.ctrlKey ? 1 : 0) | (event.shiftKey ? 2 : 0) | (event.altKey ? 4 : 0) | (event.metaKey ? 8 : 0);
     const flush = () => {
       frame = 0;
-      if (pending) instance.pushPointer(pending.u, pending.v, pending.buttons);
+      if (pending) instance.pushPointer(pending.u, pending.v, pending.buttons, pending.mods);
     };
     const sample = (event: MouseEvent, buttons: number) => {
       const rect = container.getBoundingClientRect();
@@ -28,6 +33,7 @@ export class WebWallGlAdapter implements LivePreviewAdapter {
         u: Math.max(0, Math.min(1, (event.clientX - rect.left) / (rect.width || 1))),
         v: Math.max(0, Math.min(1, (event.clientY - rect.top) / (rect.height || 1))),
         buttons,
+        mods: modifiers(event),
       };
       if (!frame) frame = requestAnimationFrame(flush);
     };
@@ -39,6 +45,9 @@ export class WebWallGlAdapter implements LivePreviewAdapter {
       if (Date.now() - downAt < 16) releaseTimer = window.setTimeout(() => { releaseTimer = null; sample(event, 0); }, 20);
       else sample(event, 0);
     };
+    const wheel = (event: WheelEvent) => {
+      instance.pushWheel(event.deltaX, event.deltaY, event.deltaMode, modifiers(event));
+    };
     const leave = () => {
       pending = null;
       if (frame) cancelAnimationFrame(frame);
@@ -47,12 +56,14 @@ export class WebWallGlAdapter implements LivePreviewAdapter {
     };
     container.addEventListener('mousemove', move, { passive: true });
     container.addEventListener('mousedown', down, { passive: true });
+    container.addEventListener('wheel', wheel, { passive: true });
     container.addEventListener('mouseleave', leave, { passive: true });
     window.addEventListener('mouseup', up, { passive: true });
     window.addEventListener('blur', leave, { passive: true });
     this.pointerCleanup = () => {
       container.removeEventListener('mousemove', move);
       container.removeEventListener('mousedown', down);
+      container.removeEventListener('wheel', wheel);
       container.removeEventListener('mouseleave', leave);
       window.removeEventListener('mouseup', up);
       window.removeEventListener('blur', leave);
