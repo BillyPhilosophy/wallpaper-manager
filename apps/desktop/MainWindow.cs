@@ -9,21 +9,19 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Shell;
 
 namespace WallpaperManager.Desktop
 {
     public sealed class MainWindow : Window
     {
-        private static readonly Brush WindowBrush = Brush("#0B0F16");
-        private static readonly Brush PanelBrush = Brush("#141B26");
-        private static readonly Brush AccentBrush = Brush("#4B9CFF");
-        private static readonly Brush MutedBrush = Brush("#94A3B8");
-        private readonly ApiClient api = new ApiClient();
-        private readonly DesktopSettings settings = SettingsStore.Load();
-        private readonly TextBox serverInput = new TextBox();
-        private readonly TextBox userInput = new TextBox();
-        private readonly PasswordBox passwordInput = new PasswordBox();
-        private readonly TextBox otpInput = new TextBox();
+        private ApiClient api;
+        private readonly DesktopSettings settings;
+        private string serverUrl;
+        private string accountUserName;
+        private string accountPassword;
+
         private readonly TextBox searchInput = new TextBox();
         private readonly Button refreshButton = new Button();
         private readonly ListBox wallpaperList = new ListBox();
@@ -35,12 +33,31 @@ namespace WallpaperManager.Desktop
         private readonly Button pauseButton = new Button();
         private readonly Slider volumeSlider = new Slider();
         private readonly CheckBox muteInput = new CheckBox();
-        private readonly ComboBox stretchInput = new ComboBox();
+        private readonly TextBlock volumeValue = new TextBlock();
+        private readonly RadioButton fillScreenInput = new RadioButton();
+        private readonly RadioButton fitScreenInput = new RadioButton();
         private readonly TextBlock statusText = new TextBlock();
+        private readonly Ellipse statusDot = new Ellipse();
         private readonly CheckBox everyoneInput = new CheckBox();
         private readonly CheckBox pg13Input = new CheckBox();
         private readonly CheckBox matureInput = new CheckBox();
         private readonly CheckBox unratedInput = new CheckBox();
+        private readonly TextBlock accountNameText = new TextBlock();
+        private readonly TextBlock accountServerText = new TextBlock();
+        private readonly TextBlock avatarText = new TextBlock();
+        private readonly Button switchAccountButton = new Button();
+        private readonly Button minimizeButton = new Button();
+        private readonly Button maximizeButton = new Button();
+        private readonly Button closeButton = new Button();
+        private readonly Grid previewPlaceholder = new Grid();
+        private readonly TextBlock placeholderGlyph = new TextBlock();
+        private readonly TextBlock placeholderTitle = new TextBlock();
+        private readonly TextBlock placeholderSub = new TextBlock();
+        private readonly TextBlock libraryCountText = new TextBlock();
+        private readonly StackPanel libraryEmptyState = new StackPanel();
+        private readonly TextBlock libraryEmptyTitle = new TextBlock();
+        private readonly TextBlock libraryEmptyHint = new TextBlock();
+
         private WallpaperItem[] loadedItems = new WallpaperItem[0];
         private VideoWallpaperWindow wallpaper;
         private AuthenticatedMediaProxy previewProxy;
@@ -52,51 +69,80 @@ namespace WallpaperManager.Desktop
         private string mediaSourceError;
         private int selectionVersion;
         private bool exitConfirmed;
-        private string sessionServer;
+        private bool applying;
+        private bool reloginOpen;
 
-        public MainWindow()
+        public MainWindow(ApiClient api, DesktopSettings settings, WallpaperPage initialPage, string userName, string password)
         {
-            Title = "Wallpaper Atelier · Windows 视频桌面";
+            this.api = api;
+            this.settings = settings;
+            serverUrl = settings.ServerUrl;
+            accountUserName = userName ?? string.Empty;
+            accountPassword = password ?? string.Empty;
+
+            Title = "Wallpaper Atelier";
             Icon = AppIcon.Create();
-            Width = 1080;
-            Height = 765;
-            MinWidth = 850;
-            MinHeight = 635;
-            Background = WindowBrush;
-            Foreground = Brushes.White;
-            FontFamily = new FontFamily("Microsoft YaHei UI");
+            Width = 1200;
+            Height = 780;
+            MinWidth = 1010;
+            MinHeight = 660;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.CanResize;
+            Background = UiTheme.WindowBg;
+            Foreground = UiTheme.TextPrimary;
+            FontFamily = UiTheme.Font;
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowChrome.SetWindowChrome(this, new WindowChrome
+            {
+                CaptionHeight = 54,
+                ResizeBorderThickness = new Thickness(6),
+                GlassFrameThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false
+            });
+
             Content = BuildContent();
+
             System.Windows.Automation.AutomationProperties.SetAutomationId(refreshButton, "Refresh");
             System.Windows.Automation.AutomationProperties.SetAutomationId(wallpaperList, "WallpaperList");
             System.Windows.Automation.AutomationProperties.SetAutomationId(applyButton, "ApplyWallpaper");
             System.Windows.Automation.AutomationProperties.SetAutomationId(stopButton, "StopWallpaper");
             System.Windows.Automation.AutomationProperties.SetAutomationId(pauseButton, "PauseWallpaper");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(serverInput, "ServerAddress");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(userInput, "UserName");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(passwordInput, "Password");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(otpInput, "OneTimeCode");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(searchInput, "SearchInput");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(statusText, "DesktopStatus");
             System.Windows.Automation.AutomationProperties.SetAutomationId(everyoneInput, "RatingEveryone");
             System.Windows.Automation.AutomationProperties.SetAutomationId(pg13Input, "RatingPg13");
             System.Windows.Automation.AutomationProperties.SetAutomationId(matureInput, "RatingMature");
             System.Windows.Automation.AutomationProperties.SetAutomationId(unratedInput, "RatingUnrated");
-            ApplyButtonStyle(refreshButton, true);
-            ApplyButtonStyle(applyButton, true);
-            ApplyButtonStyle(stopButton, false);
-            ApplyButtonStyle(pauseButton, false);
-            serverInput.Text = settings.ServerUrl;
-            userInput.Text = settings.UserName;
-            volumeSlider.Value = settings.Volume;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(switchAccountButton, "SwitchAccount");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(minimizeButton, "WindowMinimize");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(maximizeButton, "WindowMaximize");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(closeButton, "WindowClose");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(fillScreenInput, "FillScreen");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(fitScreenInput, "FitScreen");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(volumeSlider, "Volume");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(muteInput, "Mute");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(heading, "PreviewTitle");
+
+            searchInput.Text = string.Empty;
+            volumeSlider.Value = Math.Max(volumeSlider.Minimum, Math.Min(volumeSlider.Maximum, settings.Volume));
+            volumeValue.Text = Math.Round(volumeSlider.Value * 100) + "%";
             muteInput.IsChecked = settings.Muted;
-            stretchInput.SelectedIndex = settings.FillScreen ? 0 : 1;
+            fillScreenInput.IsChecked = settings.FillScreen;
+            fitScreenInput.IsChecked = !settings.FillScreen;
             everyoneInput.IsChecked = settings.RatingEveryone;
             pg13Input.IsChecked = settings.RatingPg13;
             matureInput.IsChecked = settings.RatingMature;
             unratedInput.IsChecked = settings.RatingUnrated;
+            preview.Volume = volumeSlider.Value;
+            preview.IsMuted = muteInput.IsChecked == true;
             ConfigureRatingInput(everyoneInput);
             ConfigureRatingInput(pg13Input);
             ConfigureRatingInput(matureInput);
             ConfigureRatingInput(unratedInput);
+
             refreshButton.Click += async delegate { await RefreshAsync(); };
             searchInput.KeyDown += async delegate(object sender, KeyEventArgs args)
             {
@@ -109,236 +155,609 @@ namespace WallpaperManager.Desktop
             volumeSlider.ValueChanged += delegate { UpdateAudio(); };
             muteInput.Checked += delegate { UpdateAudio(); };
             muteInput.Unchecked += delegate { UpdateAudio(); };
-            stretchInput.SelectionChanged += delegate { UpdateStretch(); };
+            fillScreenInput.Checked += delegate { UpdateStretch(); };
+            fitScreenInput.Checked += delegate { UpdateStretch(); };
+            switchAccountButton.Click += async delegate { await SwitchAccountAsync(); };
+            minimizeButton.Click += delegate { WindowState = WindowState.Minimized; };
+            maximizeButton.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; };
+            closeButton.Click += delegate { Close(); };
+            StateChanged += delegate { UpdateMaximizeGlyph(); };
             preview.MediaFailed += delegate(object sender, ExceptionRoutedEventArgs args)
             {
                 string detail = mediaSourceError ?? args.ErrorException.Message + "。可能是视频编码不受 Windows MediaElement 支持（如 HEVC/AV1/WebM），或视频源响应异常。";
+                ShowStage("\uE7BA", "预览加载失败", detail);
                 SetStatus("预览失败：" + detail, true);
             };
             preview.MediaOpened += delegate
             {
                 mediaSourceError = null;
+                HideStage();
                 SetStatus("预览已打开：" + preview.NaturalVideoWidth + "×" + preview.NaturalVideoHeight + "。大文件首次读取索引可能需要几十秒。", false);
             };
             preview.MediaEnded += delegate { preview.Position = TimeSpan.Zero; preview.Play(); };
-            Loaded += async delegate { await RefreshAsync(); };
             Application.Current.SessionEnding += delegate { exitConfirmed = true; };
             Closing += OnClosing;
+
+            UpdateAccountDisplay();
+            UpdateMaximizeGlyph();
+            UpdateStageDefault();
+            if (initialPage != null) ApplyPage(initialPage);
+            else Loaded += async delegate { await RefreshAsync(); };
             UpdateButtons();
         }
 
         private UIElement BuildContent()
         {
-            var root = new Grid { Margin = new Thickness(20) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(54) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.Children.Add(BuildTopBar());
+            var body = BuildBody();
+            Grid.SetRow(body, 1);
+            root.Children.Add(body);
+            return root;
+        }
 
-            var connection = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 16) };
-            var connectionGrid = new Grid();
-            connectionGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            connectionGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            connectionGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            connectionGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            connectionGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            connectionGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            connectionGrid.Children.Add(Text("设备地址", 0, 0));
-            serverInput.Margin = new Thickness(12, 0, 12, 6);
-            serverInput.VerticalContentAlignment = VerticalAlignment.Center;
-            serverInput.Padding = new Thickness(8, 6, 8, 6);
-            serverInput.ToolTip = "局域网填 http://树莓派IP:8083；带认证的域名通常应填 HTTPS";
-            Grid.SetColumn(serverInput, 1);
-            connectionGrid.Children.Add(serverInput);
-            connectionGrid.Children.Add(Text("Basic Auth", 1, 0));
-            var credentials = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
-            userInput.Width = 180;
-            userInput.Padding = new Thickness(8, 5, 8, 5);
-            userInput.ToolTip = "可选。服务器返回 401 时填写 Basic Auth 账号";
-            credentials.Children.Add(userInput);
-            passwordInput.Width = 180;
-            passwordInput.Margin = new Thickness(8, 0, 8, 0);
-            passwordInput.Padding = new Thickness(8, 5, 8, 5);
-            passwordInput.ToolTip = "密码仅用于本次运行，不会保存到磁盘";
-            credentials.Children.Add(passwordInput);
-            var passwordNote = Text("账号 / 密码（密码不保存）", 0, 0);
-            passwordNote.FontSize = 11;
-            credentials.Children.Add(passwordNote);
-            Grid.SetRow(credentials, 1);
-            Grid.SetColumn(credentials, 1);
-            connectionGrid.Children.Add(credentials);
-            connectionGrid.Children.Add(Text("动态验证码", 2, 0));
-            otpInput.Width = 180;
-            otpInput.MaxLength = 6;
-            otpInput.Margin = new Thickness(12, 6, 0, 0);
-            otpInput.Padding = new Thickness(8, 5, 8, 5);
-            otpInput.HorizontalAlignment = HorizontalAlignment.Left;
-            otpInput.ToolTip = "可选。输入 Authenticator 当前 6 位验证码，仅用于本次登录，不保存";
-            Grid.SetRow(otpInput, 2);
-            Grid.SetColumn(otpInput, 1);
-            connectionGrid.Children.Add(otpInput);
-            refreshButton.Content = "连接并读取";
-            refreshButton.Padding = new Thickness(16, 7, 16, 7);
+        private UIElement BuildTopBar()
+        {
+            var bar = new Grid { Margin = new Thickness(20, 0, 12, 0) };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            brand.Children.Add(new Image { Source = AppIcon.Create(), Width = 24, Height = 24, Margin = new Thickness(0, 0, 9, 0) });
+            brand.Children.Add(new TextBlock { Text = "Wallpaper Atelier", FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            brand.Children.Add(new Border { Width = 1, Height = 14, Background = UiTheme.Border, Margin = new Thickness(12, 0, 12, 0) });
+            brand.Children.Add(new TextBlock { Text = "桌面工作台", FontSize = 11, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center });
+            bar.Children.Add(brand);
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            avatarText.FontSize = 12;
+            avatarText.FontWeight = FontWeights.SemiBold;
+            avatarText.Foreground = UiTheme.AccentInk;
+            avatarText.HorizontalAlignment = HorizontalAlignment.Center;
+            avatarText.VerticalAlignment = VerticalAlignment.Center;
+            var avatar = new Border
+            {
+                Width = 28,
+                Height = 28,
+                CornerRadius = new CornerRadius(14),
+                Background = UiTheme.Accent,
+                Child = avatarText,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            right.Children.Add(avatar);
+
+            var account = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            accountNameText.FontSize = 12;
+            accountNameText.FontWeight = FontWeights.SemiBold;
+            accountNameText.Foreground = UiTheme.TextPrimary;
+            accountNameText.TextTrimming = TextTrimming.CharacterEllipsis;
+            accountNameText.MaxWidth = 180;
+            accountServerText.FontSize = 10.5;
+            accountServerText.Foreground = UiTheme.TextMuted;
+            accountServerText.TextTrimming = TextTrimming.CharacterEllipsis;
+            accountServerText.MaxWidth = 180;
+            accountServerText.Margin = new Thickness(0, 1, 0, 0);
+            account.Children.Add(accountNameText);
+            account.Children.Add(accountServerText);
+            right.Children.Add(account);
+
+            switchAccountButton.Style = UiTheme.SubtleButton;
+            switchAccountButton.Content = "切换账号";
+            switchAccountButton.FontSize = 11.5;
+            switchAccountButton.Height = 30;
+            switchAccountButton.Margin = new Thickness(0, 0, 8, 0);
+            switchAccountButton.ToolTip = "切换设备或账号";
+            WindowChrome.SetIsHitTestVisibleInChrome(switchAccountButton, true);
+            right.Children.Add(switchAccountButton);
+            right.Children.Add(new Border { Width = 1, Height = 18, Background = UiTheme.Border, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+
+            minimizeButton.Style = UiTheme.WindowButton;
+            minimizeButton.Content = UiTheme.Glyph("\uE921", 10, UiTheme.TextSecondary);
+            minimizeButton.ToolTip = "最小化";
+            minimizeButton.IsTabStop = false;
+            WindowChrome.SetIsHitTestVisibleInChrome(minimizeButton, true);
+            right.Children.Add(minimizeButton);
+
+            maximizeButton.Style = UiTheme.WindowButton;
+            maximizeButton.Content = UiTheme.Glyph("\uE922", 10, UiTheme.TextSecondary);
+            maximizeButton.ToolTip = "最大化";
+            maximizeButton.IsTabStop = false;
+            WindowChrome.SetIsHitTestVisibleInChrome(maximizeButton, true);
+            right.Children.Add(maximizeButton);
+
+            closeButton.Style = UiTheme.WindowCloseButton;
+            closeButton.Content = UiTheme.Glyph("\uE711", 10, UiTheme.TextSecondary);
+            closeButton.ToolTip = "关闭";
+            closeButton.IsTabStop = false;
+            WindowChrome.SetIsHitTestVisibleInChrome(closeButton, true);
+            closeButton.Margin = new Thickness(2, 0, 0, 0);
+            right.Children.Add(closeButton);
+
+            Grid.SetColumn(right, 2);
+            bar.Children.Add(right);
+            return bar;
+        }
+
+        private UIElement BuildBody()
+        {
+            var grid = new Grid { Margin = new Thickness(22, 2, 22, 0) };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var header = new Grid();
+            var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            titles.Children.Add(new TextBlock { Text = "壁纸库", FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary });
+            titles.Children.Add(new TextBlock { Text = "选择一张已缓存的壁纸，让它成为你的桌面。", FontSize = 12, Foreground = UiTheme.TextSecondary, Margin = new Thickness(0, 5, 0, 0) });
+            header.Children.Add(titles);
+
+            refreshButton.Style = UiTheme.SecondaryButton;
+            refreshButton.Height = 38;
+            refreshButton.Padding = new Thickness(14, 0, 16, 0);
+            refreshButton.Content = UiTheme.ButtonContent("刷新", "\uE72C", UiTheme.TextPrimary, 12);
+            refreshButton.HorizontalAlignment = HorizontalAlignment.Right;
             refreshButton.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetRowSpan(refreshButton, 3);
-            Grid.SetColumn(refreshButton, 2);
-            connectionGrid.Children.Add(refreshButton);
-            connection.Child = connectionGrid;
-            root.Children.Add(connection);
+            refreshButton.ToolTip = "按当前搜索和筛选重新读取壁纸库";
+            header.Children.Add(refreshButton);
+            grid.Children.Add(header);
 
-            var content = new Grid();
-            Grid.SetRow(content, 1);
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) });
+            var content = new Grid { Margin = new Thickness(0, 14, 0, 10) };
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(344) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var library = new Grid { Margin = new Thickness(0, 0, 16, 0) };
-            library.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            library.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            library.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            searchInput.Padding = new Thickness(10, 8, 10, 8);
-            searchInput.Margin = new Thickness(0, 0, 0, 10);
+            content.Children.Add(BuildLibrary());
+            var player = BuildPlayer();
+            Grid.SetColumn(player, 2);
+            content.Children.Add(player);
+            Grid.SetRow(content, 1);
+            grid.Children.Add(content);
+
+            var footer = new Grid { Margin = new Thickness(2, 0, 2, 12) };
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            statusDot.Width = 6;
+            statusDot.Height = 6;
+            statusDot.Fill = UiTheme.Accent;
+            statusDot.VerticalAlignment = VerticalAlignment.Center;
+            statusDot.Margin = new Thickness(0, 0, 9, 0);
+            footer.Children.Add(statusDot);
+            statusText.FontSize = 11.5;
+            statusText.Foreground = UiTheme.TextSecondary;
+            statusText.TextWrapping = TextWrapping.Wrap;
+            statusText.VerticalAlignment = VerticalAlignment.Center;
+            statusText.Text = "正在准备壁纸库…";
+            Grid.SetColumn(statusText, 1);
+            footer.Children.Add(statusText);
+            var hint = new TextBlock { Text = "关闭窗口将最小化到任务栏", FontSize = 10.5, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            Grid.SetColumn(hint, 2);
+            footer.Children.Add(hint);
+            Grid.SetRow(footer, 2);
+            grid.Children.Add(footer);
+            return grid;
+        }
+
+        private UIElement BuildLibrary()
+        {
+            var card = new Border
+            {
+                Background = UiTheme.Surface,
+                BorderBrush = UiTheme.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(18),
+                Padding = new Thickness(14, 14, 10, 10)
+            };
+            var grid = new Grid();
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            var search = new Grid();
+            searchInput.Style = UiTheme.TextInput;
+            searchInput.Height = 40;
+            searchInput.Padding = new Thickness(34, 0, 12, 0);
+            searchInput.FontSize = 12.5;
             searchInput.ToolTip = "按标题搜索，回车刷新";
-            searchInput.Text = string.Empty;
-            library.Children.Add(searchInput);
-            var ratings = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            search.Children.Add(searchInput);
+            var searchGlyph = UiTheme.Glyph("\uE721", 13, UiTheme.TextMuted);
+            searchGlyph.HorizontalAlignment = HorizontalAlignment.Left;
+            searchGlyph.Margin = new Thickness(12, 0, 0, 0);
+            searchGlyph.IsHitTestVisible = false;
+            search.Children.Add(searchGlyph);
+            var placeholder = new TextBlock
+            {
+                Text = "搜索壁纸标题…",
+                FontSize = 12.5,
+                Foreground = UiTheme.TextMuted,
+                Margin = new Thickness(36, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            searchInput.TextChanged += delegate { placeholder.Visibility = string.IsNullOrEmpty(searchInput.Text) ? Visibility.Visible : Visibility.Collapsed; };
+            search.Children.Add(placeholder);
+            grid.Children.Add(search);
+
+            var ratings = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 11, 0, 4) };
             everyoneInput.Content = "全年龄";
             pg13Input.Content = "PG13";
             matureInput.Content = "成人";
             unratedInput.Content = "未分级";
             foreach (CheckBox input in new[] { everyoneInput, pg13Input, matureInput, unratedInput })
             {
-                input.Foreground = Brushes.White;
-                input.Margin = new Thickness(0, 0, 12, 0);
+                input.Style = UiTheme.ChipCheckBox;
                 ratings.Children.Add(input);
             }
             Grid.SetRow(ratings, 1);
-            library.Children.Add(ratings);
-            wallpaperList.Background = PanelBrush;
-            wallpaperList.BorderThickness = new Thickness(0);
-            wallpaperList.Padding = new Thickness(6);
-            wallpaperList.ItemTemplate = CreateWallpaperTemplate();
-            Grid.SetRow(wallpaperList, 2);
-            library.Children.Add(wallpaperList);
-            content.Children.Add(library);
+            grid.Children.Add(ratings);
 
-            var playerPanel = new Grid();
-            Grid.SetColumn(playerPanel, 1);
-            playerPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            playerPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            playerPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            playerPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var titlePanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            libraryCountText.FontSize = 11;
+            libraryCountText.Foreground = UiTheme.TextMuted;
+            libraryCountText.Margin = new Thickness(2, 2, 0, 8);
+            Grid.SetRow(libraryCountText, 2);
+            grid.Children.Add(libraryCountText);
+
+            var listHost = new Grid();
+            wallpaperList.Style = UiTheme.WallpaperList;
+            wallpaperList.ItemContainerStyle = UiTheme.WallpaperListItem;
+            wallpaperList.ItemTemplate = CreateWallpaperTemplate();
+            wallpaperList.Resources.Add(typeof(ScrollBar), UiTheme.ScrollBarStyle);
+            listHost.Children.Add(wallpaperList);
+
+            libraryEmptyState.HorizontalAlignment = HorizontalAlignment.Center;
+            libraryEmptyState.VerticalAlignment = VerticalAlignment.Center;
+            libraryEmptyState.IsHitTestVisible = false;
+            libraryEmptyState.Visibility = Visibility.Collapsed;
+            libraryEmptyState.Children.Add(UiTheme.Glyph("\uE8B9", 30, UiTheme.TextMuted));
+            libraryEmptyTitle.FontSize = 13;
+            libraryEmptyTitle.FontWeight = FontWeights.SemiBold;
+            libraryEmptyTitle.Foreground = UiTheme.TextSecondary;
+            libraryEmptyTitle.TextAlignment = TextAlignment.Center;
+            libraryEmptyTitle.Margin = new Thickness(0, 10, 0, 0);
+            libraryEmptyTitle.Text = "还没有可用的壁纸";
+            libraryEmptyState.Children.Add(libraryEmptyTitle);
+            libraryEmptyHint.FontSize = 11;
+            libraryEmptyHint.Foreground = UiTheme.TextMuted;
+            libraryEmptyHint.TextWrapping = TextWrapping.Wrap;
+            libraryEmptyHint.TextAlignment = TextAlignment.Center;
+            libraryEmptyHint.MaxWidth = 230;
+            libraryEmptyHint.LineHeight = 18;
+            libraryEmptyHint.Margin = new Thickness(0, 6, 0, 0);
+            libraryEmptyHint.Text = "连接设备并下载壁纸后，这里会出现已缓存的作品。";
+            libraryEmptyState.Children.Add(libraryEmptyHint);
+            listHost.Children.Add(libraryEmptyState);
+            Grid.SetRow(listHost, 3);
+            grid.Children.Add(listHost);
+
+            card.Child = grid;
+            return card;
+        }
+
+        private UIElement BuildPlayer()
+        {
+            var root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var titlePanel = new StackPanel { Margin = new Thickness(2, 0, 2, 10) };
             heading.FontSize = 22;
             heading.FontWeight = FontWeights.SemiBold;
-            heading.Text = "选择一张已下载的视频壁纸";
+            heading.Foreground = UiTheme.TextPrimary;
             heading.TextTrimming = TextTrimming.CharacterEllipsis;
+            heading.TextWrapping = TextWrapping.NoWrap;
+            heading.Text = "选择一张壁纸开始";
             titlePanel.Children.Add(heading);
-            details.Foreground = MutedBrush;
+            details.FontSize = 11.5;
+            details.Foreground = UiTheme.TextSecondary;
+            details.TextTrimming = TextTrimming.CharacterEllipsis;
+            details.TextWrapping = TextWrapping.NoWrap;
             details.Margin = new Thickness(0, 5, 0, 0);
-            details.Text = "视频流式播放；认证流量仅通过本机转发";
+            details.Text = "从左侧壁纸库挑选一张已缓存的视频、Scene 或 Web 壁纸。";
             titlePanel.Children.Add(details);
-            playerPanel.Children.Add(titlePanel);
-            var previewBorder = new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 0, 0, 14) };
+            root.Children.Add(titlePanel);
+
+            var stageBorder = new Border
+            {
+                Background = UiTheme.Solid("#070A0F"),
+                BorderBrush = UiTheme.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                ClipToBounds = true,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            UiTheme.ApplyRoundedClip(stageBorder, 16);
+            var stage = new Grid();
             preview.LoadedBehavior = MediaState.Manual;
             preview.UnloadedBehavior = MediaState.Manual;
             preview.Stretch = Stretch.Uniform;
-            previewBorder.Child = preview;
-            Grid.SetRow(previewBorder, 1);
-            playerPanel.Children.Add(previewBorder);
+            stage.Children.Add(preview);
 
-            var actions = new UniformGrid { Rows = 1, Columns = 3, Margin = new Thickness(0, 0, 0, 12) };
-            applyButton.Content = "设为桌面壁纸";
-            applyButton.Margin = new Thickness(0, 0, 8, 0);
-            applyButton.Padding = new Thickness(12, 10, 12, 10);
+            previewPlaceholder.IsHitTestVisible = false;
+            previewPlaceholder.Margin = new Thickness(24);
+            var placeholderContent = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 460 };
+            placeholderGlyph.FontFamily = UiTheme.IconFont;
+            placeholderGlyph.FontSize = 34;
+            placeholderGlyph.Foreground = UiTheme.TextMuted;
+            placeholderGlyph.HorizontalAlignment = HorizontalAlignment.Center;
+            placeholderGlyph.Text = "\uE8B9";
+            placeholderContent.Children.Add(placeholderGlyph);
+            placeholderTitle.FontSize = 15;
+            placeholderTitle.FontWeight = FontWeights.SemiBold;
+            placeholderTitle.Foreground = UiTheme.TextPrimary;
+            placeholderTitle.TextAlignment = TextAlignment.Center;
+            placeholderTitle.Margin = new Thickness(0, 12, 0, 0);
+            placeholderTitle.Text = "选择一张壁纸开始";
+            placeholderContent.Children.Add(placeholderTitle);
+            placeholderSub.FontSize = 11.5;
+            placeholderSub.Foreground = UiTheme.TextSecondary;
+            placeholderSub.TextWrapping = TextWrapping.Wrap;
+            placeholderSub.TextAlignment = TextAlignment.Center;
+            placeholderSub.LineHeight = 19;
+            placeholderSub.Margin = new Thickness(0, 7, 0, 0);
+            placeholderSub.Text = "视频、Scene 与 Web 壁纸都会在这里预览。";
+            placeholderContent.Children.Add(placeholderSub);
+            previewPlaceholder.Children.Add(placeholderContent);
+            stage.Children.Add(previewPlaceholder);
+            stageBorder.Child = stage;
+            Grid.SetRow(stageBorder, 1);
+            root.Children.Add(stageBorder);
+
+            var actions = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            applyButton.Style = UiTheme.PrimaryButton;
+            applyButton.Height = 46;
+            applyButton.Padding = new Thickness(18, 0, 18, 0);
+            applyButton.Content = UiTheme.ButtonContent("设为桌面壁纸", null, UiTheme.AccentInk, 13);
             actions.Children.Add(applyButton);
-            pauseButton.Content = "暂停桌面";
-            pauseButton.Margin = new Thickness(0, 0, 8, 0);
-            pauseButton.Padding = new Thickness(12, 10, 12, 10);
+            pauseButton.Style = UiTheme.SecondaryButton;
+            pauseButton.Height = 42;
+            pauseButton.Padding = new Thickness(14, 0, 14, 0);
+            pauseButton.Margin = new Thickness(8, 0, 0, 0);
+            pauseButton.Content = UiTheme.ButtonContent("暂停桌面", "\uE769", UiTheme.TextPrimary, 11);
+            Grid.SetColumn(pauseButton, 1);
             actions.Children.Add(pauseButton);
-            stopButton.Content = "停止桌面壁纸";
-            stopButton.Padding = new Thickness(12, 10, 12, 10);
+            stopButton.Style = UiTheme.SecondaryButton;
+            stopButton.Height = 42;
+            stopButton.Padding = new Thickness(14, 0, 14, 0);
+            stopButton.Margin = new Thickness(8, 0, 0, 0);
+            stopButton.Content = UiTheme.ButtonContent("停止壁纸", "\uE71A", UiTheme.TextPrimary, 11);
+            stopButton.ToolTip = "停止桌面壁纸并恢复静态壁纸";
+            Grid.SetColumn(stopButton, 2);
             actions.Children.Add(stopButton);
             Grid.SetRow(actions, 2);
-            playerPanel.Children.Add(actions);
+            root.Children.Add(actions);
 
-            var options = new StackPanel { Orientation = Orientation.Horizontal };
-            Grid.SetRow(options, 3);
-            options.Children.Add(Text("画面", 0, 0));
-            stretchInput.Width = 175;
-            stretchInput.Margin = new Thickness(8, 0, 20, 0);
-            stretchInput.Items.Add("填充屏幕（可能裁切）");
-            stretchInput.Items.Add("完整画面（可能黑边）");
-            options.Children.Add(stretchInput);
-            options.Children.Add(Text("音量", 0, 0));
+            var optionsBorder = new Border
+            {
+                Background = UiTheme.Surface,
+                BorderBrush = UiTheme.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(12, 8, 12, 8)
+            };
+            var options = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var modeLabel = UiTheme.Text("画面", 11.5, UiTheme.TextMuted, FontWeights.Normal);
+            modeLabel.Margin = new Thickness(0, 0, 7, 0);
+            options.Children.Add(modeLabel);
+            fillScreenInput.Content = "填充";
+            fillScreenInput.Style = UiTheme.ChipRadioButton;
+            fillScreenInput.GroupName = "StretchMode";
+            fillScreenInput.ToolTip = "填充屏幕，可能裁切画面";
+            fillScreenInput.VerticalAlignment = VerticalAlignment.Center;
+            options.Children.Add(fillScreenInput);
+            fitScreenInput.Content = "完整";
+            fitScreenInput.Style = UiTheme.ChipRadioButton;
+            fitScreenInput.GroupName = "StretchMode";
+            fitScreenInput.ToolTip = "保留完整画面，可能产生黑边";
+            fitScreenInput.VerticalAlignment = VerticalAlignment.Center;
+            options.Children.Add(fitScreenInput);
+            options.Children.Add(new Border { Width = 1, Height = 16, Background = UiTheme.Border, Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+            var volumeLabel = UiTheme.Text("音量", 11.5, UiTheme.TextMuted, FontWeights.Normal);
+            volumeLabel.Margin = new Thickness(0, 0, 7, 0);
+            options.Children.Add(volumeLabel);
+            volumeSlider.Style = UiTheme.VolumeSlider;
             volumeSlider.Minimum = 0;
             volumeSlider.Maximum = 1;
-            volumeSlider.Width = 130;
-            volumeSlider.Margin = new Thickness(8, 0, 16, 0);
+            volumeSlider.Width = 140;
             volumeSlider.VerticalAlignment = VerticalAlignment.Center;
+            volumeSlider.ToolTip = "桌面壁纸音量";
             options.Children.Add(volumeSlider);
+            volumeValue.FontSize = 11.5;
+            volumeValue.Foreground = UiTheme.TextSecondary;
+            volumeValue.Width = 36;
+            volumeValue.TextAlignment = TextAlignment.Right;
+            volumeValue.VerticalAlignment = VerticalAlignment.Center;
+            volumeValue.Margin = new Thickness(8, 0, 10, 0);
+            options.Children.Add(volumeValue);
             muteInput.Content = "静音";
-            muteInput.Foreground = Brushes.White;
+            muteInput.Style = UiTheme.ChipCheckBox;
+            muteInput.Margin = new Thickness(0);
             muteInput.VerticalAlignment = VerticalAlignment.Center;
             options.Children.Add(muteInput);
-            playerPanel.Children.Add(options);
-            content.Children.Add(playerPanel);
-            root.Children.Add(content);
-
-            statusText.Foreground = MutedBrush;
-            statusText.Margin = new Thickness(2, 14, 2, 0);
-            statusText.Text = "输入设备地址后连接。关闭按钮默认最小化，可勾选退出程序。";
-            statusText.TextWrapping = TextWrapping.Wrap;
-            Grid.SetRow(statusText, 2);
-            root.Children.Add(statusText);
+            optionsBorder.Child = options;
+            Grid.SetRow(optionsBorder, 3);
+            root.Children.Add(optionsBorder);
             return root;
         }
 
-        private async Task<string> PrepareSessionAsync(string server)
+        private static DataTemplate CreateWallpaperTemplate()
         {
-            string code = otpInput.Text.Trim();
-            if (code.Length > 0 && sessionServer != server)
-            {
-                await api.LoginAsync(server, code, userInput.Text.Trim(), passwordInput.Password);
-                sessionServer = server;
-            }
-            return api.GetCookieHeader(server);
+            var template = new DataTemplate();
+            var dock = new FrameworkElementFactory(typeof(DockPanel));
+            dock.SetValue(DockPanel.LastChildFillProperty, true);
+
+            var tile = new FrameworkElementFactory(typeof(Border));
+            tile.SetValue(FrameworkElement.WidthProperty, 44.0);
+            tile.SetValue(FrameworkElement.HeightProperty, 44.0);
+            tile.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+            tile.SetValue(DockPanel.DockProperty, Dock.Left);
+            tile.SetBinding(Border.BackgroundProperty, new Binding("type") { Converter = new WallpaperTypeBrushConverter() });
+            var code = new FrameworkElementFactory(typeof(TextBlock));
+            code.SetBinding(TextBlock.TextProperty, new Binding("type") { Converter = new WallpaperTypeCodeConverter() });
+            code.SetValue(TextBlock.ForegroundProperty, UiTheme.Solid("#FFF3E4"));
+            code.SetValue(TextBlock.FontSizeProperty, 10.5);
+            code.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            code.SetValue(TextBlock.FontFamilyProperty, UiTheme.Font);
+            code.SetValue(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            code.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            tile.AppendChild(code);
+            dock.AppendChild(tile);
+
+            var chevron = new FrameworkElementFactory(typeof(TextBlock));
+            chevron.SetValue(TextBlock.TextProperty, "\uE76C");
+            chevron.SetValue(TextBlock.FontFamilyProperty, UiTheme.IconFont);
+            chevron.SetValue(TextBlock.FontSizeProperty, 10.0);
+            chevron.SetValue(TextBlock.ForegroundProperty, UiTheme.TextMuted);
+            chevron.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            chevron.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+            chevron.SetValue(DockPanel.DockProperty, Dock.Right);
+            dock.AppendChild(chevron);
+
+            var info = new FrameworkElementFactory(typeof(StackPanel));
+            info.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            info.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 8, 0));
+            var title = new FrameworkElementFactory(typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty, new Binding("title"));
+            title.SetValue(TextBlock.ForegroundProperty, UiTheme.TextPrimary);
+            title.SetValue(TextBlock.FontSizeProperty, 13.5);
+            title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            title.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
+            info.AppendChild(title);
+            var meta = new FrameworkElementFactory(typeof(TextBlock));
+            meta.SetBinding(TextBlock.TextProperty, new Binding(".") { Converter = new WallpaperMetaConverter() });
+            meta.SetValue(TextBlock.ForegroundProperty, UiTheme.TextMuted);
+            meta.SetValue(TextBlock.FontSizeProperty, 10.5);
+            meta.SetValue(TextBlock.MarginProperty, new Thickness(0, 5, 0, 0));
+            meta.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            meta.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
+            info.AppendChild(meta);
+            dock.AppendChild(info);
+
+            template.VisualTree = dock;
+            return template;
         }
 
-        private async Task RefreshAsync()
+        private void UpdateAccountDisplay()
         {
-            refreshButton.IsEnabled = false;
+            string name = string.IsNullOrWhiteSpace(accountUserName) ? "已连接设备" : accountUserName;
+            accountNameText.Text = name;
+            avatarText.Text = string.IsNullOrWhiteSpace(accountUserName) ? "W" : accountUserName.Substring(0, 1).ToUpperInvariant();
+            string serverLabel = serverUrl ?? string.Empty;
             try
             {
-                string server = ApiClient.NormalizeServer(serverInput.Text);
-                serverInput.Text = server;
-                settings.ServerUrl = server;
-                SaveSettings();
-                SetStatus("正在验证会话并读取已下载视频…", false);
-                await PrepareSessionAsync(server);
-                WallpaperPage page = await api.GetVideosAsync(server, searchInput.Text, userInput.Text.Trim(), passwordInput.Password);
+                var uri = new Uri(serverUrl);
+                serverLabel = uri.IsDefaultPort ? uri.Host : uri.Host + ":" + uri.Port;
+            }
+            catch { }
+            accountServerText.Text = serverLabel;
+            switchAccountButton.ToolTip = "当前设备：" + serverUrl;
+        }
+
+        private void UpdateMaximizeGlyph()
+        {
+            bool maximized = WindowState == WindowState.Maximized;
+            maximizeButton.Content = UiTheme.Glyph(maximized ? "\uE923" : "\uE922", 10, UiTheme.TextSecondary);
+            maximizeButton.ToolTip = maximized ? "还原" : "最大化";
+        }
+
+        private void UpdateStageDefault()
+        {
+            ShowStage("\uE8B9", "选择一张壁纸开始", "视频、Scene 与 Web 壁纸都会在这里预览。");
+            heading.Text = "选择一张壁纸开始";
+            details.Text = "从左侧壁纸库挑选一张已缓存的视频、Scene 或 Web 壁纸。";
+        }
+
+        private void ShowStage(string glyph, string title, string subtitle)
+        {
+            placeholderGlyph.Text = glyph;
+            placeholderTitle.Text = title;
+            placeholderSub.Text = subtitle;
+            previewPlaceholder.Visibility = Visibility.Visible;
+        }
+
+        private void HideStage()
+        {
+            previewPlaceholder.Visibility = Visibility.Collapsed;
+        }
+
+        private void ApplyPage(WallpaperPage page)
+        {
+            loadedItems = page == null || page.items == null ? new WallpaperItem[0] : page.items;
+            ApplyRatingFilter();
+            int count = loadedItems.Length;
+            int visibleCount = wallpaperList.ItemsSource == null ? 0 : ((WallpaperItem[])wallpaperList.ItemsSource).Length;
+            SetStatus(visibleCount == 0
+                ? (count == 0 ? "设备上还没有已下载的壁纸。先在 Web 端下载喜欢的作品。" : "当前筛选条件下没有壁纸，请调整年龄分级或搜索条件。")
+                : "显示 " + visibleCount + " / " + count + " 张已缓存支持的壁纸" + (page != null && page.total > count ? "，本期最多读取前 100 张" : string.Empty) + "。", false);
+            UpdateButtons();
+        }
+
+        private void ClearLibrary()
+        {
+            loadedItems = new WallpaperItem[0];
+            wallpaperList.ItemsSource = null;
+            libraryCountText.Text = string.Empty;
+            libraryEmptyState.Visibility = Visibility.Collapsed;
+            UpdateButtons();
+        }
+
+        private void ResetPreviewAll()
+        {
+            CancelDownload();
+            currentVideoUri = null;
+            currentRemoteVideoUri = null;
+            currentDescriptor = null;
+            mediaSourceError = null;
+            DisposePreviewProxy();
+            preview.Stop();
+            preview.Close();
+            preview.Source = null;
+            UpdateStageDefault();
+            UpdateButtons();
+        }
+
+        private void ClearLoadedPreview()
+        {
+            CancelDownload();
+            currentVideoUri = null;
+            currentRemoteVideoUri = null;
+            currentDescriptor = null;
+            mediaSourceError = null;
+            DisposePreviewProxy();
+            preview.Stop();
+            preview.Close();
+            preview.Source = null;
+        }
+
+        private async Task RefreshAsync(bool canRelogin = true)
+        {
+            refreshButton.IsEnabled = false;
+            bool expired = false;
+            try
+            {
+                SetStatus("正在读取已缓存的壁纸…", false);
+                WallpaperPage page = await api.GetVideosAsync(serverUrl, searchInput.Text, accountUserName, accountPassword);
                 selectionVersion++;
-                loadedItems = page.items ?? new WallpaperItem[0];
-                ApplyRatingFilter();
-                currentVideoUri = null;
-                currentRemoteVideoUri = null;
-                currentDescriptor = null;
-                CancelDownload();
-                DisposePreviewProxy();
-                preview.Stop();
-                preview.Close();
-                preview.Source = null;
-                int count = loadedItems.Length;
-                int visibleCount = ((WallpaperItem[])wallpaperList.ItemsSource).Length;
-                SetStatus(visibleCount == 0 ? "当前筛选条件下没有壁纸，请调整年龄分级或搜索条件。" :
-                    "显示 " + visibleCount + " / " + count + " 张已缓存支持的壁纸" + (page.total > count ? "，本期最多读取前 100 张" : string.Empty) + "。", false);
+                ResetPreviewAll();
+                ApplyPage(page);
             }
             catch (AuthenticationRequiredException)
             {
-                sessionServer = null;
-                wallpaperList.ItemsSource = null;
-                SetStatus("会话已失效，请重新输入当前动态验证码后再次连接。", true);
+                expired = true;
+                ClearLibrary();
             }
             catch (Exception error)
             {
-                wallpaperList.ItemsSource = null;
+                ClearLibrary();
                 SetStatus("连接失败：" + FriendlyError(error), true);
             }
             finally
@@ -346,45 +765,52 @@ namespace WallpaperManager.Desktop
                 refreshButton.IsEnabled = true;
                 UpdateButtons();
             }
+            if (expired)
+            {
+                if (canRelogin && PromptRelogin("登录已过期，请重新验证当前设备。"))
+                {
+                    await RefreshAsync(false);
+                    return;
+                }
+                SetStatus(canRelogin ? "登录已过期，请点击右上角“切换账号”重新登录。" : "重新登录后仍无法访问，请检查 Basic Auth 或动态验证码。", true);
+            }
         }
 
-        private async Task LoadSelectedPreviewAsync()
+        private async Task LoadSelectedPreviewAsync(bool canRelogin = true)
         {
             var item = wallpaperList.SelectedItem as WallpaperItem;
             int version = ++selectionVersion;
-            currentVideoUri = null;
-            currentRemoteVideoUri = null;
-            currentDescriptor = null;
-            CancelDownload();
-            mediaSourceError = null;
-            DisposePreviewProxy();
-            preview.Stop();
-            preview.Close();
-            preview.Source = null;
+            ClearLoadedPreview();
             UpdateButtons();
-            if (item == null) return;
+            if (item == null)
+            {
+                UpdateStageDefault();
+                return;
+            }
             heading.Text = item.title;
             details.Text = "工坊 ID " + item.workshopId + " · " + TypeLabel(item.type) + " · " + RatingLabel(item.contentRating);
-            SetStatus("正在加载视频预览…", false);
+            ShowStage("\uE768", "正在加载预览…", "请稍候。");
+            SetStatus("正在加载预览…", false);
             AuthenticatedMediaProxy nextProxy = null;
+            bool expired = false;
             try
             {
                 if (item.type == "scene" || item.type == "web")
                 {
-                    currentDescriptor = await api.GetDescriptorAsync(serverInput.Text, item.workshopId, userInput.Text.Trim(), passwordInput.Password);
+                    currentDescriptor = await api.GetDescriptorAsync(serverUrl, item.workshopId, accountUserName, accountPassword);
                     if (version != selectionVersion) return;
                     if (currentDescriptor.mode != "webwallgl" && currentDescriptor.mode != "web-sandbox")
                         throw new InvalidOperationException(currentDescriptor.message ?? "该壁纸不支持 Scene/Web 实时渲染");
+                    ShowStage(item.type == "scene" ? "\uE714" : "\uE774", item.type == "scene" ? "Scene 壁纸" : "Web 壁纸", "需要完整缓存后才能设置，完成后可在桌面上直接交互。");
                     SetStatus((item.type == "scene" ? "Scene" : "Web") + " 壁纸需要完整缓存后才能设置。缓存完成后可在桌面上交互。", false);
                     return;
                 }
-                string userName = userInput.Text.Trim();
-                string sessionCookie = await PrepareSessionAsync(serverInput.Text);
-                Uri remote = await api.GetVideoUriAsync(serverInput.Text, item.workshopId, userName, passwordInput.Password);
+                Uri remote = await api.GetVideoUriAsync(serverUrl, item.workshopId, accountUserName, accountPassword);
                 Uri source = remote;
-                if (!string.IsNullOrWhiteSpace(userName) || !string.IsNullOrWhiteSpace(sessionCookie))
+                string sessionCookie = api.GetCookieHeader(serverUrl);
+                if (!string.IsNullOrWhiteSpace(accountUserName) || !string.IsNullOrWhiteSpace(sessionCookie))
                 {
-                    nextProxy = new AuthenticatedMediaProxy(remote, userName, passwordInput.Password, sessionCookie);
+                    nextProxy = new AuthenticatedMediaProxy(remote, accountUserName, accountPassword, sessionCookie);
                     nextProxy.Failed += OnMediaSourceError;
                     source = nextProxy.Start();
                 }
@@ -396,6 +822,7 @@ namespace WallpaperManager.Desktop
                 previewProxy = nextProxy;
                 currentVideoUri = source;
                 currentRemoteVideoUri = remote;
+                ShowStage("\uE768", "正在缓冲视频…", "加载完成后会自动开始播放。");
                 preview.Source = source;
                 preview.Volume = volumeSlider.Value;
                 preview.IsMuted = muteInput.IsChecked == true;
@@ -404,36 +831,51 @@ namespace WallpaperManager.Desktop
             }
             catch (AuthenticationRequiredException)
             {
-                sessionServer = null;
+                expired = true;
                 if (nextProxy != null && !ReferenceEquals(nextProxy, previewProxy)) nextProxy.Dispose();
-                if (version == selectionVersion) SetStatus("会话已失效，请重新输入当前动态验证码后再次选择壁纸。", true);
+                if (version == selectionVersion) SetStatus("登录已过期，正在等待重新验证…", true);
             }
             catch (Exception error)
             {
                 if (nextProxy != null && !ReferenceEquals(nextProxy, previewProxy)) nextProxy.Dispose();
-                if (version == selectionVersion) SetStatus("无法加载视频：" + FriendlyError(error), true);
+                if (version == selectionVersion)
+                {
+                    ShowStage("\uE7BA", "无法加载预览", FriendlyError(error));
+                    SetStatus("无法加载预览：" + FriendlyError(error), true);
+                }
             }
             finally { if (version == selectionVersion) UpdateButtons(); }
+            if (expired && version == selectionVersion)
+            {
+                if (canRelogin && PromptRelogin("登录已过期，请重新验证当前设备。"))
+                {
+                    await LoadSelectedPreviewAsync(false);
+                    return;
+                }
+                SetStatus(canRelogin ? "登录已过期，请点击右上角“切换账号”重新登录。" : "重新登录后仍无法加载预览，请检查账号或 Basic Auth。", true);
+            }
         }
 
-        private async void ApplyWallpaper()
+        private async void ApplyWallpaper(bool canRelogin = true)
         {
             var item = wallpaperList.SelectedItem as WallpaperItem;
-            if (item == null) return;
+            if (item == null || applying) return;
             CancelDownload();
             var cancellation = new CancellationTokenSource();
             downloadCancellation = cancellation;
+            applying = true;
             wallpaperList.IsEnabled = false;
-            applyButton.IsEnabled = false;
+            UpdateButtons();
+            bool expired = false;
             try
             {
-                var progress = new Progress<double>(value => SetStatus(value < 0 ? "正在缓存视频到本地…" :
-                    "正在缓存视频到本地 " + value.ToString("0%") + "，完成后自动设为壁纸。", false));
-                string sessionCookie = await PrepareSessionAsync(serverInput.Text);
+                var progress = new Progress<double>(value => SetStatus(value < 0 ? "正在缓存壁纸到本地…" :
+                    "正在缓存到本地 " + value.ToString("0%") + "，完成后自动设为壁纸。", false));
+                string sessionCookie = api.GetCookieHeader(serverUrl);
                 if (currentDescriptor != null && currentDescriptor.mode != "local-video")
                 {
-                    PackageCacheResult package = await PackageCache.GetAsync(api, serverInput.Text, currentDescriptor,
-                        userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
+                    PackageCacheResult package = await PackageCache.GetAsync(api, serverUrl, currentDescriptor,
+                        accountUserName, accountPassword, sessionCookie, progress, cancellation.Token);
                     var playbackDescriptor = new PreviewDescriptor
                     {
                         workshopId = currentDescriptor.workshopId,
@@ -444,35 +886,91 @@ namespace WallpaperManager.Desktop
                     };
                     StopWallpaper();
                     StartWallpaper(item, new VideoWallpaperWindow(playbackDescriptor, package.RootPath,
-                        volumeSlider.Value, muteInput.IsChecked == true, stretchInput.SelectedIndex == 0));
+                        volumeSlider.Value, muteInput.IsChecked == true, fillScreenInput.IsChecked == true));
                 }
                 else
                 {
                     if (currentRemoteVideoUri == null) return;
                     Uri localFile = await VideoCache.GetFileAsync(currentRemoteVideoUri, item.workshopId,
-                        userInput.Text.Trim(), passwordInput.Password, sessionCookie, progress, cancellation.Token);
+                        accountUserName, accountPassword, sessionCookie, progress, cancellation.Token);
                     StopWallpaper();
                     StartWallpaper(item, new VideoWallpaperWindow(localFile,
-                        volumeSlider.Value, muteInput.IsChecked == true, stretchInput.SelectedIndex == 0));
+                        volumeSlider.Value, muteInput.IsChecked == true, fillScreenInput.IsChecked == true));
                 }
             }
             catch (AuthenticationRequiredException)
             {
-                sessionServer = null;
-                SetStatus("会话已失效，请重新输入当前动态验证码后再次设置壁纸。", true);
+                expired = true;
+                SetStatus("登录已过期，正在等待重新验证…", true);
             }
             catch (OperationCanceledException)
             {
-                SetStatus("已取消视频缓存。", false);
+                SetStatus(cancellation.IsCancellationRequested ? "已取消缓存。" : "缓存请求超时，请稍后重试。", !cancellation.IsCancellationRequested);
             }
             catch (Exception error)
             {
-                SetStatus("视频缓存失败：" + FriendlyError(error), true);
+                SetStatus("缓存失败：" + FriendlyError(error), true);
             }
             finally
             {
+                applying = false;
                 wallpaperList.IsEnabled = true;
                 UpdateButtons();
+            }
+            if (expired)
+            {
+                if (canRelogin && PromptRelogin("登录已过期，请重新验证当前设备。"))
+                {
+                    ApplyWallpaper(false);
+                    return;
+                }
+                SetStatus(canRelogin ? "登录已过期，请点击右上角“切换账号”重新登录。" : "重新登录后仍无法缓存壁纸，请检查账号、Basic Auth 或动态验证码。", true);
+            }
+        }
+
+        private async Task SwitchAccountAsync()
+        {
+            if (reloginOpen || applying) return;
+            reloginOpen = true;
+            try
+            {
+                var login = new LoginWindow(settings) { Owner = this };
+                if (login.ShowDialog() != true) return;
+                api = login.Api;
+                serverUrl = login.ServerUrl;
+                accountUserName = login.UserName;
+                accountPassword = login.Password;
+                UpdateAccountDisplay();
+                searchInput.Text = string.Empty;
+                selectionVersion++;
+                ResetPreviewAll();
+                if (login.InitialPage != null) ApplyPage(login.InitialPage);
+                else await RefreshAsync(false);
+            }
+            finally
+            {
+                reloginOpen = false;
+            }
+        }
+
+        private bool PromptRelogin(string notice)
+        {
+            if (reloginOpen) return false;
+            reloginOpen = true;
+            try
+            {
+                var login = new LoginWindow(settings, notice) { Owner = this };
+                if (login.ShowDialog() != true) return false;
+                api = login.Api;
+                serverUrl = login.ServerUrl;
+                accountUserName = login.UserName;
+                accountPassword = login.Password;
+                UpdateAccountDisplay();
+                return true;
+            }
+            finally
+            {
+                reloginOpen = false;
             }
         }
 
@@ -496,7 +994,7 @@ namespace WallpaperManager.Desktop
                 return;
             }
             preview.Stop();
-            SetStatus("正在打开本地视频：" + item.title, false);
+            SetStatus("正在打开本地壁纸：" + item.title, false);
             UpdateButtons();
         }
 
@@ -544,7 +1042,7 @@ namespace WallpaperManager.Desktop
                 closing.Close();
             }
             DisposeWallpaperProxy();
-            pauseButton.Content = "暂停桌面";
+            pauseButton.Content = UiTheme.ButtonContent("暂停桌面", "\uE769", UiTheme.TextPrimary, 11);
             UpdateButtons();
         }
 
@@ -552,14 +1050,18 @@ namespace WallpaperManager.Desktop
         {
             if (wallpaper == null) return;
             wallpaper.TogglePlayback();
-            pauseButton.Content = wallpaper.IsPaused ? "继续桌面" : "暂停桌面";
-            SetStatus(wallpaper.IsPaused ? "桌面视频已暂停。" : "桌面视频继续播放。", false);
+            if (wallpaper.IsPaused)
+                pauseButton.Content = UiTheme.ButtonContent("继续桌面", "\uE768", UiTheme.TextPrimary, 11);
+            else
+                pauseButton.Content = UiTheme.ButtonContent("暂停桌面", "\uE769", UiTheme.TextPrimary, 11);
+            SetStatus(wallpaper.IsPaused ? "桌面壁纸已暂停。" : "桌面壁纸继续播放。", false);
         }
 
         private void UpdateAudio()
         {
             double volume = volumeSlider.Value;
             bool muted = muteInput.IsChecked == true;
+            volumeValue.Text = Math.Round(volume * 100) + "%";
             preview.Volume = volume;
             preview.IsMuted = muted;
             if (wallpaper != null) wallpaper.SetAudio(volume, muted);
@@ -568,7 +1070,8 @@ namespace WallpaperManager.Desktop
 
         private void UpdateStretch()
         {
-            if (wallpaper != null) wallpaper.SetStretch(stretchInput.SelectedIndex == 0);
+            bool fill = fillScreenInput.IsChecked == true;
+            if (wallpaper != null) wallpaper.SetStretch(fill);
             SaveSettings();
         }
 
@@ -594,11 +1097,25 @@ namespace WallpaperManager.Desktop
                 if (show) items.Add(item);
             }
             wallpaperList.ItemsSource = items.ToArray();
+            int total = loadedItems.Length;
+            int visible = items.Count;
+            libraryCountText.Text = total == 0 ? "暂无可用壁纸" : "显示 " + visible + " / " + total + " 张";
+            if (visible == 0)
+            {
+                libraryEmptyState.Visibility = Visibility.Visible;
+                libraryEmptyTitle.Text = total == 0 ? "还没有可用的壁纸" : "没有符合条件的壁纸";
+                libraryEmptyHint.Text = total == 0 ? "连接设备并下载壁纸后，这里会出现已缓存的作品。" : "试试调整搜索关键词或年龄分级筛选。";
+            }
+            else
+            {
+                libraryEmptyState.Visibility = Visibility.Collapsed;
+            }
+            UpdateButtons();
         }
 
         private void UpdateButtons()
         {
-            applyButton.IsEnabled = wallpaperList.SelectedItem != null && (currentRemoteVideoUri != null || currentDescriptor != null);
+            applyButton.IsEnabled = !applying && wallpaperList.SelectedItem != null && (currentRemoteVideoUri != null || currentDescriptor != null);
             stopButton.IsEnabled = wallpaper != null;
             pauseButton.IsEnabled = wallpaper != null;
         }
@@ -619,11 +1136,9 @@ namespace WallpaperManager.Desktop
 
         private void SaveSettings()
         {
-            settings.ServerUrl = serverInput.Text;
-            settings.UserName = userInput.Text.Trim();
             settings.Volume = volumeSlider.Value;
             settings.Muted = muteInput.IsChecked == true;
-            settings.FillScreen = stretchInput.SelectedIndex != 1;
+            settings.FillScreen = fillScreenInput.IsChecked == true;
             settings.RatingEveryone = everyoneInput.IsChecked == true;
             settings.RatingPg13 = pg13Input.IsChecked == true;
             settings.RatingMature = matureInput.IsChecked == true;
@@ -635,7 +1150,6 @@ namespace WallpaperManager.Desktop
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
-                if (message.Contains("401")) sessionServer = null;
                 mediaSourceError = message;
                 SetStatus(message + "。详细日志：%LocalAppData%\\WallpaperManager\\desktop-media.log", true);
             }));
@@ -644,58 +1158,8 @@ namespace WallpaperManager.Desktop
         private void SetStatus(string message, bool error)
         {
             statusText.Text = message;
-            statusText.Foreground = error ? Brush("#FF8585") : MutedBrush;
-        }
-
-        private static DataTemplate CreateWallpaperTemplate()
-        {
-            var template = new DataTemplate();
-            var panel = new FrameworkElementFactory(typeof(StackPanel));
-            panel.SetValue(StackPanel.MarginProperty, new Thickness(8, 9, 8, 9));
-            var title = new FrameworkElementFactory(typeof(TextBlock));
-            title.SetBinding(TextBlock.TextProperty, new Binding("title"));
-            title.SetValue(TextBlock.ForegroundProperty, Brushes.White);
-            title.SetValue(TextBlock.FontSizeProperty, 14.0);
-            title.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
-            panel.AppendChild(title);
-            var id = new FrameworkElementFactory(typeof(TextBlock));
-            id.SetBinding(TextBlock.TextProperty, new Binding("workshopId"));
-            id.SetValue(TextBlock.ForegroundProperty, MutedBrush);
-            id.SetValue(TextBlock.FontSizeProperty, 11.0);
-            id.SetValue(TextBlock.MarginProperty, new Thickness(0, 4, 0, 0));
-            panel.AppendChild(id);
-            template.VisualTree = panel;
-            return template;
-        }
-
-        private static TextBlock Text(string value, int row, int column)
-        {
-            var text = new TextBlock { Text = value, Foreground = MutedBrush, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetRow(text, row);
-            Grid.SetColumn(text, column);
-            return text;
-        }
-
-        private static Brush Brush(string color) { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); }
-
-        private static void ApplyButtonStyle(Button button, bool accent)
-        {
-            button.Background = accent ? AccentBrush : PanelBrush;
-            button.Foreground = Brushes.White;
-            button.BorderThickness = new Thickness(0);
-            button.Cursor = Cursors.Hand;
-            button.HorizontalContentAlignment = HorizontalAlignment.Center;
-            var template = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
-            var content = new FrameworkElementFactory(typeof(ContentPresenter));
-            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(content);
-            template.VisualTree = border;
-            button.Template = template;
+            statusText.Foreground = error ? UiTheme.Danger : UiTheme.TextSecondary;
+            statusDot.Fill = error ? UiTheme.Danger : UiTheme.Accent;
         }
 
         private static string TypeLabel(string type)
