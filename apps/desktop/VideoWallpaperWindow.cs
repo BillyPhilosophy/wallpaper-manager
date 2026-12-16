@@ -20,6 +20,10 @@ namespace WallpaperManager.Desktop
         private readonly PreviewDescriptor descriptor;
         private readonly string packageRoot;
         private string attachError;
+        private readonly TaskCompletionSource<bool> startupSignal = new TaskCompletionSource<bool>();
+        private bool prepared;
+        private bool prepareStarted;
+        private bool attached;
 
         public event Action<string> PlaybackFailed;
         public event Action<string> PlaybackStarted;
@@ -48,7 +52,8 @@ namespace WallpaperManager.Desktop
             Focusable = false;
             Topmost = false;
             Background = Brushes.Black;
-            Left = 0;
+            // 准备阶段先把窗口放在屏幕外，避免 WebView2 初始化时一个黑色全屏顶层窗口闪出来。
+            Left = -32000;
             Top = 0;
             Width = SystemParameters.PrimaryScreenWidth;
             Height = SystemParameters.PrimaryScreenHeight;
@@ -62,39 +67,73 @@ namespace WallpaperManager.Desktop
             zOrderTimer.Tick += delegate { NativeDesktop.MaintainWallpaperZOrder(new WindowInteropHelper(this).Handle); };
             Closed += delegate
             {
+                startupSignal.TrySetResult(false);
                 zOrderTimer.Stop();
                 if (inputForwarder != null) inputForwarder.Dispose();
                 try { webView.Dispose(); }
-                finally { NativeDesktop.RestoreWallpaperLayer(); }
+                finally
+                {
+                    // 尚未挂到桌面的准备窗口关闭时，不能去恢复（会破坏仍在播放的旧壁纸）。
+                    if (attached) NativeDesktop.RestoreWallpaperLayer();
+                }
             };
         }
 
-        public bool Start()
+        // 先在屏幕外把 WebView2 和壁纸内容准备好（等到首个画面消息），再由调用方决定何时停旧壁纸、挂到桌面。
+        public async Task<bool> PrepareAsync()
         {
+            if (prepared) return true;
+            if (prepareStarted) return false;
+            prepareStarted = true;
+            var initialized = new TaskCompletionSource<bool>();
             ContentRendered += async delegate
             {
                 try
                 {
                     if (descriptor != null) inputForwarder = new DesktopInputForwarder(webView);
                     await InitializePlayerAsync();
-                    attachError = NativeDesktop.Attach(new WindowInteropHelper(this).Handle);
-                    if (attachError != null)
-                    {
-                        if (PlaybackFailed != null) PlaybackFailed(attachError);
-                        Close();
-                        return;
-                    }
-                    if (descriptor != null) inputForwarder.Start();
-                    zOrderTimer.Start();
+                    initialized.TrySetResult(true);
                 }
                 catch (Exception error)
                 {
+                    initialized.TrySetResult(false);
                     if (PlaybackFailed != null) PlaybackFailed("WebView2 初始化失败：" + error.Message);
                     Close();
                 }
             };
             Show();
+            if (!await initialized.Task) return false;
+
+            var timeout = Task.Delay(TimeSpan.FromSeconds(20));
+            var completed = await Task.WhenAny(startupSignal.Task, timeout);
+            if (completed != startupSignal.Task)
+            {
+                if (PlaybackFailed != null) PlaybackFailed("壁纸加载超时，请稍后重试。");
+                Close();
+                return false;
+            }
+            if (!startupSignal.Task.Result)
+            {
+                Close();
+                return false;
+            }
+            prepared = true;
             return true;
+        }
+
+        public string AttachToDesktop()
+        {
+            if (!prepared) return "壁纸窗口尚未准备完成";
+            attachError = NativeDesktop.Attach(new WindowInteropHelper(this).Handle);
+            if (attachError != null)
+            {
+                if (PlaybackFailed != null) PlaybackFailed(attachError);
+                return attachError;
+            }
+            attached = true;
+            if (descriptor != null) inputForwarder.Start();
+            zOrderTimer.Start();
+            return null;
         }
 
         private async Task InitializePlayerAsync()
@@ -117,13 +156,21 @@ namespace WallpaperManager.Desktop
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(args.WebMessageAsJson)))
                 {
                     var message = (PlayerMessage)serializer.ReadObject(stream);
-                    if (message.type == "opened" && PlaybackStarted != null)
+                    if (message.type == "opened")
                     {
-                        string text = !string.IsNullOrWhiteSpace(message.message) ? message.message :
-                            message.width + "×" + message.height + " · " + message.duration.ToString("0.0") + " 秒";
-                        PlaybackStarted(text);
+                        startupSignal.TrySetResult(true);
+                        if (PlaybackStarted != null)
+                        {
+                            string text = !string.IsNullOrWhiteSpace(message.message) ? message.message :
+                                message.width + "×" + message.height + " · " + message.duration.ToString("0.0") + " 秒";
+                            PlaybackStarted(text);
+                        }
                     }
-                    if (message.type == "failed" && PlaybackFailed != null) PlaybackFailed(message.message);
+                    if (message.type == "failed")
+                    {
+                        startupSignal.TrySetResult(false);
+                        if (PlaybackFailed != null) PlaybackFailed(message.message);
+                    }
                 }
             };
             if (descriptor != null) InitializePackagePlayer();

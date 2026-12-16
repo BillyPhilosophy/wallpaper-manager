@@ -60,6 +60,7 @@ namespace WallpaperManager.Desktop
 
         private WallpaperItem[] loadedItems = new WallpaperItem[0];
         private VideoWallpaperWindow wallpaper;
+        private string activeWallpaperId;
         private AuthenticatedMediaProxy previewProxy;
         private AuthenticatedMediaProxy wallpaperProxy;
         private Uri currentVideoUri;
@@ -884,8 +885,7 @@ namespace WallpaperManager.Desktop
                         resourceBaseUrl = package.ResourceBaseUrl,
                         entry = package.Entry
                     };
-                    StopWallpaper();
-                    StartWallpaper(item, new VideoWallpaperWindow(playbackDescriptor, package.RootPath,
+                    await StartWallpaperAsync(item, new VideoWallpaperWindow(playbackDescriptor, package.RootPath,
                         volumeSlider.Value, muteInput.IsChecked == true, fillScreenInput.IsChecked == true));
                 }
                 else
@@ -893,8 +893,7 @@ namespace WallpaperManager.Desktop
                     if (currentRemoteVideoUri == null) return;
                     Uri localFile = await VideoCache.GetFileAsync(currentRemoteVideoUri, item.workshopId,
                         accountUserName, accountPassword, sessionCookie, progress, cancellation.Token);
-                    StopWallpaper();
-                    StartWallpaper(item, new VideoWallpaperWindow(localFile,
+                    await StartWallpaperAsync(item, new VideoWallpaperWindow(localFile,
                         volumeSlider.Value, muteInput.IsChecked == true, fillScreenInput.IsChecked == true));
                 }
             }
@@ -974,28 +973,56 @@ namespace WallpaperManager.Desktop
             }
         }
 
-        private void StartWallpaper(WallpaperItem item, VideoWallpaperWindow next)
+        private async Task<bool> StartWallpaperAsync(WallpaperItem item, VideoWallpaperWindow next)
         {
-            wallpaper = next;
+            string lastPlaybackInfo = null;
             next.PlaybackFailed += delegate(string message) { SetStatus("桌面播放失败：" + message, true); };
             next.PlaybackStarted += delegate(string info)
             {
+                lastPlaybackInfo = info;
                 SetStatus("本地缓存播放：" + item.title + " · " + info + "。默认关闭仅最小化，勾选退出后才会停止壁纸。", false);
             };
             next.Closed += delegate
             {
-                if (ReferenceEquals(wallpaper, next)) wallpaper = null;
+                if (ReferenceEquals(wallpaper, next))
+                {
+                    wallpaper = null;
+                    if (activeWallpaperId == item.workshopId) activeWallpaperId = null;
+                }
                 DisposeWallpaperProxy();
                 UpdateButtons();
             };
-            if (!next.Start())
+
+            SetStatus("正在准备壁纸：" + item.title, false);
+            bool prepared;
+            try { prepared = await next.PrepareAsync(); }
+            catch (Exception exception)
             {
-                SetStatus(next.AttachError ?? "无法创建桌面播放窗口", true);
-                return;
+                SetStatus("壁纸准备失败：" + FriendlyError(exception), true);
+                return false;
             }
+            if (!prepared) return false;
+
+            // 新壁纸已经准备好，再关闭旧壁纸并快速挂到桌面；准备阶段旧壁纸继续显示。
+            StopWallpaper();
+            string attachFailure;
+            try { attachFailure = next.AttachToDesktop(); }
+            catch (Exception exception) { attachFailure = FriendlyError(exception); }
+            if (attachFailure != null)
+            {
+                SetStatus("桌面播放失败：" + attachFailure, true);
+                try { next.Close(); } catch { }
+                return false;
+            }
+            wallpaper = next;
+            activeWallpaperId = item.workshopId;
             preview.Stop();
-            SetStatus("正在打开本地壁纸：" + item.title, false);
+            if (lastPlaybackInfo != null)
+                SetStatus("本地缓存播放：" + item.title + " · " + lastPlaybackInfo + "。默认关闭仅最小化，勾选退出后才会停止壁纸。", false);
+            else
+                SetStatus("正在打开本地壁纸：" + item.title, false);
             UpdateButtons();
+            return true;
         }
 
         private void CancelDownload()
@@ -1035,6 +1062,7 @@ namespace WallpaperManager.Desktop
 
         private void StopWallpaper()
         {
+            activeWallpaperId = null;
             if (wallpaper != null)
             {
                 var closing = wallpaper;
@@ -1115,9 +1143,16 @@ namespace WallpaperManager.Desktop
 
         private void UpdateButtons()
         {
-            applyButton.IsEnabled = !applying && wallpaperList.SelectedItem != null && (currentRemoteVideoUri != null || currentDescriptor != null);
-            stopButton.IsEnabled = wallpaper != null;
-            pauseButton.IsEnabled = wallpaper != null;
+            var selected = wallpaperList.SelectedItem as WallpaperItem;
+            bool isCurrent = selected != null && wallpaper != null && !string.IsNullOrEmpty(activeWallpaperId) &&
+                string.Equals(selected.workshopId, activeWallpaperId, StringComparison.Ordinal);
+            applyButton.IsEnabled = !applying && selected != null && !isCurrent &&
+                (currentRemoteVideoUri != null || currentDescriptor != null);
+            applyButton.Content = isCurrent
+                ? UiTheme.ButtonContent("当前桌面壁纸", "\uE73E", UiTheme.AccentInk, 13)
+                : UiTheme.ButtonContent("设为桌面壁纸", null, UiTheme.AccentInk, 13);
+            stopButton.IsEnabled = !applying && wallpaper != null;
+            pauseButton.IsEnabled = !applying && wallpaper != null;
         }
 
         private void DisposePreviewProxy()
