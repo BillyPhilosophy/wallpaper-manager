@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
+    "icon": "node New-Icon.mjs",
     "start:windows": "cmd /c run.cmd"
   }
 }

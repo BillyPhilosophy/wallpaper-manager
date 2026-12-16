@@ -1,17 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#172c48"/>
-      <stop offset="1" stop-color="#090d15"/>
+    <linearGradient id="bg" x1="24" y1="8" x2="232" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#202532"/>
+      <stop offset=".46" stop-color="#121822"/>
+      <stop offset="1" stop-color="#080b11"/>
     </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(56 26) rotate(31) scale(224 186)">
+      <stop offset="0" stop-color="#efc58e" stop-opacity=".30"/>
+      <stop offset=".5" stop-color="#d09c5f" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#d09c5f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="128" y1="58" x2="128" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff1d3"/>
+      <stop offset=".35" stop-color="#f4cb95"/>
+      <stop offset=".78" stop-color="#d39d61"/>
+      <stop offset="1" stop-color="#a97745"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="6" x2="0" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffedcf" stop-opacity=".42"/>
+      <stop offset=".28" stop-color="#ffedcf" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#ffedcf" stop-opacity=".015"/>
+    </linearGradient>
+    <linearGradient id="sparkle" x1="196" y1="38" x2="196" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff8e7"/>
+      <stop offset="1" stop-color="#f6cf98"/>
     </linearGradient>
   </defs>
-  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg)"/>
-  <rect x="13" y="13" width="230" height="230" rx="51" fill="none" stroke="#4b9cff" stroke-opacity=".45" stroke-width="2"/>
-  <path d="M25 52Q25 25 52 25H204Q231 25 231 52V116H25Z" fill="url(#shine)"/>
-  <path d="M52 76L82 180L126 111L166 180L204 66" fill="none" stroke="#edf6ff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M118 66L118 103L147 84.5Z" fill="#4b9cff"/>
+  <rect x="6" y="6" width="244" height="244" rx="59" fill="url(#bg)"/>
+  <rect x="6" y="6" width="244" height="244" rx="59" fill="url(#glow)"/>
+  <circle cx="128" cy="126" r="87" fill="none" stroke="#e7b67a" stroke-opacity=".16" stroke-width="1.5"/>
+  <path d="M62 78 C65 108 77 150 87 171 C94 186 108 187 114 168 L127 120 C128.5 115.5 130.5 115.5 132 120 L145 168 C151 187 165 186 172 171 C182 150 194 108 197 78"
+        fill="none" stroke="url(#gold)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M196 39 C197.5 49 201 52.5 211 54 C201 55.5 197.5 59 196 69 C194.5 59 191 55.5 181 54 C191 52.5 194.5 49 196 39 Z" fill="url(#sparkle)"/>
+  <rect x="7" y="7" width="242" height="242" rx="58" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
 </svg>
