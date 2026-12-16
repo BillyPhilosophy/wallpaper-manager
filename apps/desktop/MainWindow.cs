@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Shell;
+using Forms = System.Windows.Forms;
 
 namespace WallpaperManager.Desktop
 {
@@ -72,6 +73,11 @@ namespace WallpaperManager.Desktop
         private bool exitConfirmed;
         private bool applying;
         private bool reloginOpen;
+        private Forms.NotifyIcon trayIcon;
+        private Forms.ContextMenuStrip trayMenu;
+        private Forms.ToolStripMenuItem trayPauseItem;
+        private Forms.ToolStripMenuItem trayStopItem;
+        private bool trayHintShown;
 
         public MainWindow(ApiClient api, DesktopSettings settings, WallpaperPage initialPage, string userName, string password)
         {
@@ -178,6 +184,7 @@ namespace WallpaperManager.Desktop
             preview.MediaEnded += delegate { preview.Position = TimeSpan.Zero; preview.Play(); };
             Application.Current.SessionEnding += delegate { exitConfirmed = true; };
             Closing += OnClosing;
+            CreateTrayIcon();
 
             UpdateAccountDisplay();
             UpdateMaximizeGlyph();
@@ -334,7 +341,7 @@ namespace WallpaperManager.Desktop
             statusText.Text = "正在准备壁纸库…";
             Grid.SetColumn(statusText, 1);
             footer.Children.Add(statusText);
-            var hint = new TextBlock { Text = "关闭窗口将最小化到任务栏", FontSize = 10.5, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var hint = new TextBlock { Text = "关闭窗口将隐藏到系统托盘", FontSize = 10.5, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             Grid.SetColumn(hint, 2);
             footer.Children.Add(hint);
             Grid.SetRow(footer, 2);
@@ -980,7 +987,7 @@ namespace WallpaperManager.Desktop
             next.PlaybackStarted += delegate(string info)
             {
                 lastPlaybackInfo = info;
-                SetStatus("本地缓存播放：" + item.title + " · " + info + "。默认关闭仅最小化，勾选退出后才会停止壁纸。", false);
+                SetStatus("本地缓存播放：" + item.title + " · " + info + "。关闭窗口会隐藏到托盘，桌面壁纸继续播放。", false);
             };
             next.Closed += delegate
             {
@@ -1018,7 +1025,7 @@ namespace WallpaperManager.Desktop
             activeWallpaperId = item.workshopId;
             preview.Stop();
             if (lastPlaybackInfo != null)
-                SetStatus("本地缓存播放：" + item.title + " · " + lastPlaybackInfo + "。默认关闭仅最小化，勾选退出后才会停止壁纸。", false);
+                SetStatus("本地缓存播放：" + item.title + " · " + lastPlaybackInfo + "。关闭窗口会隐藏到托盘，桌面壁纸继续播放。", false);
             else
                 SetStatus("正在打开本地壁纸：" + item.title, false);
             UpdateButtons();
@@ -1039,17 +1046,7 @@ namespace WallpaperManager.Desktop
             if (!exitConfirmed)
             {
                 args.Cancel = true;
-                var dialog = new CloseConfirmWindow { Owner = this };
-                if (dialog.ShowDialog() != true) return;
-                if (dialog.ExitProgram)
-                {
-                    exitConfirmed = true;
-                    Dispatcher.BeginInvoke(new Action(Close));
-                }
-                else
-                {
-                    WindowState = WindowState.Minimized;
-                }
+                HideToTray();
                 return;
             }
             SaveSettings();
@@ -1058,6 +1055,94 @@ namespace WallpaperManager.Desktop
             DisposePreviewProxy();
             preview.Stop();
             preview.Close();
+            DisposeTrayIcon();
+        }
+
+        private void CreateTrayIcon()
+        {
+            trayMenu = new Forms.ContextMenuStrip();
+            var openItem = new Forms.ToolStripMenuItem("打开主窗口");
+            openItem.Click += delegate { ShowFromTray(); };
+            trayMenu.Items.Add(openItem);
+            trayMenu.Items.Add(new Forms.ToolStripSeparator());
+            trayPauseItem = new Forms.ToolStripMenuItem("暂停桌面");
+            trayPauseItem.Click += delegate { ToggleWallpaperPlayback(); };
+            trayMenu.Items.Add(trayPauseItem);
+            trayStopItem = new Forms.ToolStripMenuItem("停止桌面");
+            trayStopItem.Click += delegate { StopWallpaper(); };
+            trayMenu.Items.Add(trayStopItem);
+            trayMenu.Items.Add(new Forms.ToolStripSeparator());
+            var exitItem = new Forms.ToolStripMenuItem("退出程序");
+            exitItem.Click += delegate { ExitFromTray(); };
+            trayMenu.Items.Add(exitItem);
+            trayMenu.Opening += delegate { UpdateTrayMenu(); };
+
+            trayIcon = new Forms.NotifyIcon();
+            trayIcon.Icon = AppIcon.CreateTrayIcon();
+            trayIcon.Text = "Wallpaper Atelier";
+            trayIcon.ContextMenuStrip = trayMenu;
+            trayIcon.Visible = true;
+            trayIcon.MouseClick += delegate(object sender, Forms.MouseEventArgs args)
+            {
+                if (args.Button == Forms.MouseButtons.Left) ShowFromTray();
+            };
+        }
+
+        private void UpdateTrayMenu()
+        {
+            if (trayPauseItem == null || trayStopItem == null) return;
+            bool available = wallpaper != null && !applying;
+            trayPauseItem.Enabled = available;
+            trayStopItem.Enabled = available;
+            trayPauseItem.Text = wallpaper != null && wallpaper.IsPaused ? "继续桌面" : "暂停桌面";
+        }
+
+        private void HideToTray()
+        {
+            Hide();
+            if (!trayHintShown && trayIcon != null)
+            {
+                trayHintShown = true;
+                trayIcon.ShowBalloonTip(3000, "Wallpaper Atelier",
+                    "主窗口已隐藏到系统托盘，桌面壁纸继续播放。右键托盘图标可退出程序。",
+                    Forms.ToolTipIcon.Info);
+            }
+        }
+
+        private void ShowFromTray()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(ShowFromTray));
+                return;
+            }
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            Focus();
+        }
+
+        private void ExitFromTray()
+        {
+            exitConfirmed = true;
+            Dispatcher.BeginInvoke(new Action(delegate { Close(); }));
+        }
+
+        private void DisposeTrayIcon()
+        {
+            if (trayIcon == null) return;
+            var icon = trayIcon.Icon;
+            trayIcon.Visible = false;
+            trayIcon.Dispose();
+            trayIcon = null;
+            if (trayMenu != null)
+            {
+                trayMenu.Dispose();
+                trayMenu = null;
+            }
+            trayPauseItem = null;
+            trayStopItem = null;
+            if (icon != null) icon.Dispose();
         }
 
         private void StopWallpaper()

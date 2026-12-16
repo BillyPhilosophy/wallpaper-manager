@@ -18,5 +18,10 @@ namespace WallpaperManager.Desktop
                 return bitmap;
             }
         }
+
+        public static System.Drawing.Icon CreateTrayIcon()
+        {
+            return System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
+        }
     }
 }
