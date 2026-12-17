@@ -481,4 +481,18 @@ namespace WallpaperManager.Desktop
             throw new NotSupportedException();
         }
     }
+
+    internal sealed class LocalCacheVisibilityConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            var item = value as WallpaperItem;
+            return item != null && OfflineLibrary.HasLocalCache(item) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
 }

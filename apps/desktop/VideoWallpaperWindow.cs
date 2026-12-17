@@ -97,6 +97,7 @@ namespace WallpaperManager.Desktop
                 catch (Exception error)
                 {
                     initialized.TrySetResult(false);
+                    RuntimeLog.Write("WebView2 初始化失败：" + error);
                     if (PlaybackFailed != null) PlaybackFailed("WebView2 初始化失败：" + error.Message);
                     Close();
                 }
@@ -108,6 +109,7 @@ namespace WallpaperManager.Desktop
             var completed = await Task.WhenAny(startupSignal.Task, timeout);
             if (completed != startupSignal.Task)
             {
+                RuntimeLog.Write("壁纸加载超时：" + Title);
                 if (PlaybackFailed != null) PlaybackFailed("壁纸加载超时，请稍后重试。");
                 Close();
                 return false;
@@ -127,6 +129,7 @@ namespace WallpaperManager.Desktop
             attachError = NativeDesktop.Attach(new WindowInteropHelper(this).Handle);
             if (attachError != null)
             {
+                RuntimeLog.Write("桌面挂载失败：" + attachError);
                 if (PlaybackFailed != null) PlaybackFailed(attachError);
                 return attachError;
             }
@@ -138,7 +141,9 @@ namespace WallpaperManager.Desktop
 
         private async Task InitializePlayerAsync()
         {
+            RuntimeLog.Write("初始化开始：EnsureCoreWebView2Async");
             await webView.EnsureCoreWebView2Async();
+            RuntimeLog.Write("初始化：EnsureCoreWebView2Async 完成");
             var settings = webView.CoreWebView2.Settings;
             settings.AreDefaultContextMenusEnabled = false;
             settings.AreDevToolsEnabled = false;
@@ -175,6 +180,7 @@ namespace WallpaperManager.Desktop
             };
             if (descriptor != null) InitializePackagePlayer();
             else InitializeVideoPlayer();
+            RuntimeLog.Write("初始化：加载壁纸页面完成");
         }
 
         private void InitializeVideoPlayer()

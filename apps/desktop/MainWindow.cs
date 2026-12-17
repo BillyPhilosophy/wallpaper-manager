@@ -166,7 +166,9 @@ namespace WallpaperManager.Desktop
                 if (args.Key == Key.Enter) await RefreshAsync();
             };
             wallpaperList.SelectionChanged += async delegate { await LoadSelectedPreviewAsync(); };
-            applyButton.Click += delegate { ApplyWallpaper(); };
+            // 真实鼠标点击仍在 WPF 输入事件分发中时直接创建第二个 WebView2 controller，会让
+            // CreateCoreWebView2ControllerAsync 返回 0x8007139F。等当前点击事件返回后再开始准备。
+            applyButton.Click += delegate { Dispatcher.BeginInvoke(new Action(delegate { ApplyWallpaper(); })); };
             stopButton.Click += delegate { StopWallpaper(); };
             pauseButton.Click += delegate { ToggleWallpaperPlayback(); };
             openCacheFolderButton.Click += delegate { OpenSelectedCacheFolder(); };
@@ -711,6 +713,31 @@ namespace WallpaperManager.Desktop
             tile.AppendChild(code);
             dock.AppendChild(tile);
 
+            var cachedBadge = new FrameworkElementFactory(typeof(Border));
+            cachedBadge.SetValue(FrameworkElement.WidthProperty, 22.0);
+            cachedBadge.SetValue(FrameworkElement.HeightProperty, 22.0);
+            cachedBadge.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+            cachedBadge.SetValue(Border.BackgroundProperty, UiTheme.Solid("#2B2216"));
+            cachedBadge.SetValue(Border.BorderBrushProperty, UiTheme.Solid("#765A36"));
+            cachedBadge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            cachedBadge.SetValue(DockPanel.DockProperty, Dock.Right);
+            cachedBadge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            cachedBadge.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 4, 0));
+            cachedBadge.SetValue(FrameworkElement.ToolTipProperty, "已缓存到本机，可离线使用");
+            cachedBadge.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, "已缓存到本机");
+            cachedBadge.SetBinding(FrameworkElement.VisibilityProperty,
+                new Binding(".") { Converter = new LocalCacheVisibilityConverter() });
+            var cachedCheck = new FrameworkElementFactory(typeof(TextBlock));
+            cachedCheck.SetValue(TextBlock.TextProperty, "\uE73E");
+            cachedCheck.SetValue(TextBlock.FontFamilyProperty, UiTheme.IconFont);
+            cachedCheck.SetValue(TextBlock.FontSizeProperty, 9.0);
+            cachedCheck.SetValue(TextBlock.ForegroundProperty, UiTheme.Accent);
+            cachedCheck.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cachedCheck.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            cachedCheck.SetValue(FrameworkElement.IsHitTestVisibleProperty, false);
+            cachedBadge.AppendChild(cachedCheck);
+            dock.AppendChild(cachedBadge);
+
             var info = new FrameworkElementFactory(typeof(StackPanel));
             info.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             info.SetValue(FrameworkElement.MarginProperty, new Thickness(14, 0, 4, 0));
@@ -1005,6 +1032,10 @@ namespace WallpaperManager.Desktop
         {
             var item = wallpaperList.SelectedItem as WallpaperItem;
             if (item == null || applying) return;
+            RuntimeLog.Write("ApplyWallpaper 开始：" + item.workshopId +
+                " focus=" + (Keyboard.FocusedElement == null ? "null" : Keyboard.FocusedElement.GetType().Name) +
+                " captured=" + (Mouse.Captured == null ? "null" : Mouse.Captured.GetType().Name) +
+                " left=" + Mouse.LeftButton + " right=" + Mouse.RightButton);
             CancelDownload();
             var cancellation = new CancellationTokenSource();
             downloadCancellation = cancellation;
@@ -1146,6 +1177,7 @@ namespace WallpaperManager.Desktop
                 UpdateButtons();
             };
 
+            RuntimeLog.Write("StartWallpaperAsync：" + item.workshopId);
             SetStatus("正在准备壁纸：" + item.title, false);
             bool prepared;
             try { prepared = await next.PrepareAsync(); }
@@ -1157,6 +1189,7 @@ namespace WallpaperManager.Desktop
             if (!prepared) return false;
 
             // 新壁纸已经准备好，再关闭旧壁纸并快速挂到桌面；准备阶段旧壁纸继续显示。
+            RuntimeLog.Write("StartWallpaperAsync：准备完成，挂载前一键释放旧壁纸 " + item.workshopId);
             StopWallpaper();
             string attachFailure;
             try { attachFailure = next.AttachToDesktop(); }
@@ -1169,6 +1202,8 @@ namespace WallpaperManager.Desktop
             }
             wallpaper = next;
             activeWallpaperId = item.workshopId;
+            // 缓存标记由转换器读取磁盘状态；刚完成缓存后刷新一次列表容器。
+            wallpaperList.Items.Refresh();
             preview.Stop();
             if (lastPlaybackInfo != null)
                 SetStatus("本地缓存播放：" + item.title + " · " + lastPlaybackInfo + "。关闭窗口会隐藏到托盘，桌面壁纸继续播放。", false);
