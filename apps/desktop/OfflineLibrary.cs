@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Threading;
 
 namespace WallpaperManager.Desktop
 {
@@ -110,6 +111,104 @@ namespace WallpaperManager.Desktop
                 catch { }
             }
             return null;
+        }
+
+        public static string GetLocalCachePath(WallpaperItem item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.workshopId)) return null;
+            if (item.type == "scene" || item.type == "web")
+            {
+                if (LoadDescriptor(item) == null) return null;
+                string directory = Path.Combine(PackageCache.DirectoryPath, item.workshopId);
+                return Directory.Exists(directory) ? directory : null;
+            }
+            if (item.type == "video")
+            {
+                Uri file = FindCachedVideo(item.workshopId);
+                return file == null ? null : file.LocalPath;
+            }
+            return null;
+        }
+
+        public static bool HasLocalCache(WallpaperItem item)
+        {
+            return GetLocalCachePath(item) != null;
+        }
+
+        public static bool DeleteLocalCache(WallpaperItem item, out string detail)
+        {
+            detail = null;
+            string path = GetLocalCachePath(item);
+            if (path == null) return false;
+            detail = path;
+            try
+            {
+                if (item.type == "video")
+                {
+                    foreach (string file in Directory.GetFiles(VideoCache.DirectoryPath))
+                    {
+                        if (!IsVideoCacheFile(file)) continue;
+                        if (!string.Equals(Path.GetFileNameWithoutExtension(file), item.workshopId, StringComparison.Ordinal)) continue;
+                        DeleteFileWithRetry(file);
+                    }
+                    return true;
+                }
+
+                string directory = Path.Combine(PackageCache.DirectoryPath, item.workshopId);
+                DeleteDirectoryWithRetry(directory);
+                string staging = directory + ".download";
+                if (Directory.Exists(staging)) DeleteDirectoryWithRetry(staging);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                detail = exception.Message;
+                return false;
+            }
+        }
+
+        private static void DeleteFileWithRetry(string path)
+        {
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                    return;
+                }
+                catch (IOException)
+                {
+                    if (attempt == 4) throw;
+                    Thread.Sleep(120);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (attempt == 4) throw;
+                    Thread.Sleep(120);
+                }
+            }
+        }
+
+        private static void DeleteDirectoryWithRetry(string path)
+        {
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(path)) Directory.Delete(path, true);
+                    return;
+                }
+                catch (IOException)
+                {
+                    if (attempt == 4) throw;
+                    Thread.Sleep(120);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (attempt == 4) throw;
+                    Thread.Sleep(120);
+                }
+            }
         }
 
         /// <summary>

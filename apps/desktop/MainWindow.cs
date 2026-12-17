@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,6 +51,9 @@ namespace WallpaperManager.Desktop
         private readonly Button minimizeButton = new Button();
         private readonly Button maximizeButton = new Button();
         private readonly Button closeButton = new Button();
+        private readonly Button openCacheFolderButton = new Button();
+        private readonly Button deleteCacheButton = new Button();
+        private readonly StackPanel cacheActionBar = new StackPanel();
         private readonly Grid previewPlaceholder = new Grid();
         private readonly TextBlock placeholderGlyph = new TextBlock();
         private readonly TextBlock placeholderTitle = new TextBlock();
@@ -129,6 +133,8 @@ namespace WallpaperManager.Desktop
             System.Windows.Automation.AutomationProperties.SetAutomationId(minimizeButton, "WindowMinimize");
             System.Windows.Automation.AutomationProperties.SetAutomationId(maximizeButton, "WindowMaximize");
             System.Windows.Automation.AutomationProperties.SetAutomationId(closeButton, "WindowClose");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(openCacheFolderButton, "OpenCacheFolder");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(deleteCacheButton, "DeleteLocalCache");
             System.Windows.Automation.AutomationProperties.SetAutomationId(fillScreenInput, "FillScreen");
             System.Windows.Automation.AutomationProperties.SetAutomationId(fitScreenInput, "FitScreen");
             System.Windows.Automation.AutomationProperties.SetAutomationId(volumeSlider, "Volume");
@@ -163,6 +169,8 @@ namespace WallpaperManager.Desktop
             applyButton.Click += delegate { ApplyWallpaper(); };
             stopButton.Click += delegate { StopWallpaper(); };
             pauseButton.Click += delegate { ToggleWallpaperPlayback(); };
+            openCacheFolderButton.Click += delegate { OpenSelectedCacheFolder(); };
+            deleteCacheButton.Click += async delegate { await DeleteSelectedCacheAsync(); };
             volumeSlider.ValueChanged += delegate { UpdateAudio(); };
             muteInput.Checked += delegate { UpdateAudio(); };
             muteInput.Unchecked += delegate { UpdateAudio(); };
@@ -203,6 +211,28 @@ namespace WallpaperManager.Desktop
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(54) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            var backdrop = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(1, 1)
+            };
+            backdrop.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#181510"), 0));
+            backdrop.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#0C0B09"), 1));
+            root.Background = backdrop;
+            var ambience = new System.Windows.Shapes.Ellipse
+            {
+                Width = 780,
+                Height = 560,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, -300, -150, 0),
+                IsHitTestVisible = false,
+                Fill = new RadialGradientBrush(Color.FromArgb(40, 231, 182, 122), Color.FromArgb(0, 231, 182, 122))
+            };
+            Grid.SetRowSpan(ambience, 2);
+            root.Children.Add(ambience);
+
             root.Children.Add(BuildTopBar());
             var body = BuildBody();
             Grid.SetRow(body, 1);
@@ -212,30 +242,47 @@ namespace WallpaperManager.Desktop
 
         private UIElement BuildTopBar()
         {
-            var bar = new Grid { Margin = new Thickness(20, 0, 12, 0) };
+            var bar = new Grid { Margin = new Thickness(26, 0, 14, 0) };
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            brand.Children.Add(new Image { Source = AppIcon.Create(), Width = 24, Height = 24, Margin = new Thickness(0, 0, 9, 0) });
-            brand.Children.Add(new TextBlock { Text = "Wallpaper Atelier", FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            brand.Children.Add(new Border { Width = 1, Height = 14, Background = UiTheme.Border, Margin = new Thickness(12, 0, 12, 0) });
-            brand.Children.Add(new TextBlock { Text = "桌面工作台", FontSize = 11, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center });
+            brand.Children.Add(new Image { Source = AppIcon.Create(), Width = 28, Height = 28, Margin = new Thickness(0, 0, 11, 0) });
+            var brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            brandText.Children.Add(new TextBlock
+            {
+                Text = "Wallpaper Atelier",
+                FontFamily = UiTheme.DisplayFont,
+                FontSize = 16.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = UiTheme.TextPrimary
+            });
+            brandText.Children.Add(new TextBlock
+            {
+                Text = "DESKTOP STUDIO  /  桌面工作台",
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = UiTheme.TextMuted,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            brand.Children.Add(brandText);
             bar.Children.Add(brand);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             avatarText.FontSize = 12;
             avatarText.FontWeight = FontWeights.SemiBold;
-            avatarText.Foreground = UiTheme.AccentInk;
+            avatarText.Foreground = UiTheme.Accent;
             avatarText.HorizontalAlignment = HorizontalAlignment.Center;
             avatarText.VerticalAlignment = VerticalAlignment.Center;
             var avatar = new Border
             {
-                Width = 28,
+                Width = 30,
                 Height = 28,
-                CornerRadius = new CornerRadius(14),
-                Background = UiTheme.Accent,
+                CornerRadius = new CornerRadius(5),
+                Background = UiTheme.Solid("#1D1A14"),
+                BorderBrush = UiTheme.BorderStrong,
+                BorderThickness = new Thickness(1),
                 Child = avatarText,
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center
@@ -243,12 +290,12 @@ namespace WallpaperManager.Desktop
             right.Children.Add(avatar);
 
             var account = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-            accountNameText.FontSize = 12;
+            accountNameText.FontSize = 12.5;
             accountNameText.FontWeight = FontWeights.SemiBold;
             accountNameText.Foreground = UiTheme.TextPrimary;
             accountNameText.TextTrimming = TextTrimming.CharacterEllipsis;
             accountNameText.MaxWidth = 180;
-            accountServerText.FontSize = 10.5;
+            accountServerText.FontSize = 11;
             accountServerText.Foreground = UiTheme.TextMuted;
             accountServerText.TextTrimming = TextTrimming.CharacterEllipsis;
             accountServerText.MaxWidth = 180;
@@ -291,20 +338,26 @@ namespace WallpaperManager.Desktop
 
             Grid.SetColumn(right, 2);
             bar.Children.Add(right);
-            return bar;
+            return new Border
+            {
+                BorderBrush = UiTheme.Border,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Child = bar
+            };
         }
 
         private UIElement BuildBody()
         {
-            var grid = new Grid { Margin = new Thickness(22, 2, 22, 0) };
+            var grid = new Grid { Margin = new Thickness(26, 2, 26, 0) };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var header = new Grid();
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            titles.Children.Add(new TextBlock { Text = "壁纸库", FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary });
-            titles.Children.Add(new TextBlock { Text = "选择一张已缓存的壁纸，让它成为你的桌面。", FontSize = 12, Foreground = UiTheme.TextSecondary, Margin = new Thickness(0, 5, 0, 0) });
+            titles.Children.Add(new TextBlock { Text = "ATELIER LIBRARY  /  01", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent });
+            titles.Children.Add(new TextBlock { Text = "壁纸库", FontFamily = UiTheme.DisplayFont, FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary, Margin = new Thickness(0, 3, 0, 0) });
+            titles.Children.Add(new TextBlock { Text = "选择一张已缓存的壁纸，让它成为你的桌面。", FontSize = 12.5, Foreground = UiTheme.TextSecondary, Margin = new Thickness(0, 4, 0, 0) });
             header.Children.Add(titles);
 
             refreshButton.Style = UiTheme.SecondaryButton;
@@ -315,11 +368,18 @@ namespace WallpaperManager.Desktop
             refreshButton.VerticalAlignment = VerticalAlignment.Center;
             refreshButton.ToolTip = "按当前搜索和筛选重新读取壁纸库";
             header.Children.Add(refreshButton);
-            grid.Children.Add(header);
+            var headerBorder = new Border
+            {
+                BorderBrush = UiTheme.Border,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 0, 0, 14),
+                Child = header
+            };
+            grid.Children.Add(headerBorder);
 
-            var content = new Grid { Margin = new Thickness(0, 14, 0, 10) };
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(344) });
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            var content = new Grid { Margin = new Thickness(0, 20, 0, 12) };
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(338) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.Children.Add(BuildLibrary());
             var player = BuildPlayer();
@@ -338,14 +398,14 @@ namespace WallpaperManager.Desktop
             statusDot.VerticalAlignment = VerticalAlignment.Center;
             statusDot.Margin = new Thickness(0, 0, 9, 0);
             footer.Children.Add(statusDot);
-            statusText.FontSize = 11.5;
+            statusText.FontSize = 12;
             statusText.Foreground = UiTheme.TextSecondary;
             statusText.TextWrapping = TextWrapping.Wrap;
             statusText.VerticalAlignment = VerticalAlignment.Center;
             statusText.Text = "正在准备壁纸库…";
             Grid.SetColumn(statusText, 1);
             footer.Children.Add(statusText);
-            var hint = new TextBlock { Text = "关闭窗口将隐藏到系统托盘", FontSize = 10.5, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var hint = new TextBlock { Text = "关闭窗口将隐藏到系统托盘", FontSize = 11, Foreground = UiTheme.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             Grid.SetColumn(hint, 2);
             footer.Children.Add(hint);
             Grid.SetRow(footer, 2);
@@ -357,11 +417,11 @@ namespace WallpaperManager.Desktop
         {
             var card = new Border
             {
-                Background = UiTheme.Surface,
+                Background = Brushes.Transparent,
                 BorderBrush = UiTheme.Border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(18),
-                Padding = new Thickness(14, 14, 10, 10)
+                BorderThickness = new Thickness(0, 0, 1, 0),
+                CornerRadius = new CornerRadius(0),
+                Padding = new Thickness(0, 0, 18, 0)
             };
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -407,9 +467,9 @@ namespace WallpaperManager.Desktop
             Grid.SetRow(ratings, 1);
             grid.Children.Add(ratings);
 
-            libraryCountText.FontSize = 11;
+            libraryCountText.FontSize = 11.5;
             libraryCountText.Foreground = UiTheme.TextMuted;
-            libraryCountText.Margin = new Thickness(2, 2, 0, 8);
+            libraryCountText.Margin = new Thickness(2, 3, 0, 10);
             Grid.SetRow(libraryCountText, 2);
             grid.Children.Add(libraryCountText);
 
@@ -457,33 +517,60 @@ namespace WallpaperManager.Desktop
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var titlePanel = new StackPanel { Margin = new Thickness(2, 0, 2, 10) };
-            heading.FontSize = 22;
+            var titlePanel = new Grid { Margin = new Thickness(2, 0, 2, 10) };
+            titlePanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            titlePanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titleStack = new StackPanel();
+            titleStack.Children.Add(new TextBlock { Text = "ATELIER PREVIEW  /  当前预览", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent });
+            heading.FontFamily = UiTheme.DisplayFont;
+            heading.FontSize = 26;
             heading.FontWeight = FontWeights.SemiBold;
             heading.Foreground = UiTheme.TextPrimary;
             heading.TextTrimming = TextTrimming.CharacterEllipsis;
             heading.TextWrapping = TextWrapping.NoWrap;
             heading.Text = "选择一张壁纸开始";
-            titlePanel.Children.Add(heading);
-            details.FontSize = 11.5;
+            heading.Margin = new Thickness(0, 3, 0, 0);
+            titleStack.Children.Add(heading);
+            details.FontSize = 12;
             details.Foreground = UiTheme.TextSecondary;
             details.TextTrimming = TextTrimming.CharacterEllipsis;
             details.TextWrapping = TextWrapping.NoWrap;
             details.Margin = new Thickness(0, 5, 0, 0);
             details.Text = "从左侧壁纸库挑选一张已缓存的视频、Scene 或 Web 壁纸。";
-            titlePanel.Children.Add(details);
+            titleStack.Children.Add(details);
+            titlePanel.Children.Add(titleStack);
+
+            cacheActionBar.Orientation = Orientation.Horizontal;
+            cacheActionBar.VerticalAlignment = VerticalAlignment.Bottom;
+            cacheActionBar.Margin = new Thickness(10, 0, 0, 0);
+            cacheActionBar.Visibility = Visibility.Collapsed;
+            openCacheFolderButton.Style = UiTheme.SubtleButton;
+            openCacheFolderButton.Height = 30;
+            openCacheFolderButton.Padding = new Thickness(9, 0, 9, 0);
+            openCacheFolderButton.Content = UiTheme.ButtonContent("打开文件目录", "\uE838", UiTheme.TextSecondary, 10.5);
+            openCacheFolderButton.ToolTip = "在资源管理器中打开这张壁纸的本地缓存位置";
+            cacheActionBar.Children.Add(openCacheFolderButton);
+            deleteCacheButton.Style = UiTheme.SubtleButton;
+            deleteCacheButton.Height = 30;
+            deleteCacheButton.Padding = new Thickness(9, 0, 9, 0);
+            deleteCacheButton.Margin = new Thickness(2, 0, 0, 0);
+            deleteCacheButton.Content = UiTheme.ButtonContent("删除本地缓存", "\uE74D", UiTheme.Danger, 10.5);
+            deleteCacheButton.ToolTip = "删除这张壁纸在本机上的缓存文件";
+            cacheActionBar.Children.Add(deleteCacheButton);
+            Grid.SetColumn(cacheActionBar, 1);
+            titlePanel.Children.Add(cacheActionBar);
             root.Children.Add(titlePanel);
 
             var stageBorder = new Border
             {
-                Background = UiTheme.Solid("#070A0F"),
+                Background = UiTheme.Solid("#080705"),
                 BorderBrush = UiTheme.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = new CornerRadius(14),
                 ClipToBounds = true,
                 Margin = new Thickness(0, 0, 0, 12)
             };
-            UiTheme.ApplyRoundedClip(stageBorder, 16);
+            UiTheme.ApplyRoundedClip(stageBorder, 14);
             var stage = new Grid();
             preview.LoadedBehavior = MediaState.Manual;
             preview.UnloadedBehavior = MediaState.Manual;
@@ -499,14 +586,15 @@ namespace WallpaperManager.Desktop
             placeholderGlyph.HorizontalAlignment = HorizontalAlignment.Center;
             placeholderGlyph.Text = "\uE8B9";
             placeholderContent.Children.Add(placeholderGlyph);
-            placeholderTitle.FontSize = 15;
+            placeholderTitle.FontFamily = UiTheme.DisplayFont;
+            placeholderTitle.FontSize = 18;
             placeholderTitle.FontWeight = FontWeights.SemiBold;
             placeholderTitle.Foreground = UiTheme.TextPrimary;
             placeholderTitle.TextAlignment = TextAlignment.Center;
             placeholderTitle.Margin = new Thickness(0, 12, 0, 0);
             placeholderTitle.Text = "选择一张壁纸开始";
             placeholderContent.Children.Add(placeholderTitle);
-            placeholderSub.FontSize = 11.5;
+            placeholderSub.FontSize = 12;
             placeholderSub.Foreground = UiTheme.TextSecondary;
             placeholderSub.TextWrapping = TextWrapping.Wrap;
             placeholderSub.TextAlignment = TextAlignment.Center;
@@ -549,11 +637,11 @@ namespace WallpaperManager.Desktop
 
             var optionsBorder = new Border
             {
-                Background = UiTheme.Surface,
+                Background = Brushes.Transparent,
                 BorderBrush = UiTheme.Border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(12, 8, 12, 8)
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                CornerRadius = new CornerRadius(0),
+                Padding = new Thickness(0, 12, 0, 0)
             };
             var options = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var modeLabel = UiTheme.Text("画面", 11.5, UiTheme.TextMuted, FontWeights.Normal);
@@ -607,9 +695,9 @@ namespace WallpaperManager.Desktop
             dock.SetValue(DockPanel.LastChildFillProperty, true);
 
             var tile = new FrameworkElementFactory(typeof(Border));
-            tile.SetValue(FrameworkElement.WidthProperty, 44.0);
-            tile.SetValue(FrameworkElement.HeightProperty, 44.0);
-            tile.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+            tile.SetValue(FrameworkElement.WidthProperty, 40.0);
+            tile.SetValue(FrameworkElement.HeightProperty, 40.0);
+            tile.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             tile.SetValue(DockPanel.DockProperty, Dock.Left);
             tile.SetBinding(Border.BackgroundProperty, new Binding("type") { Converter = new WallpaperTypeBrushConverter() });
             var code = new FrameworkElementFactory(typeof(TextBlock));
@@ -623,23 +711,13 @@ namespace WallpaperManager.Desktop
             tile.AppendChild(code);
             dock.AppendChild(tile);
 
-            var chevron = new FrameworkElementFactory(typeof(TextBlock));
-            chevron.SetValue(TextBlock.TextProperty, "\uE76C");
-            chevron.SetValue(TextBlock.FontFamilyProperty, UiTheme.IconFont);
-            chevron.SetValue(TextBlock.FontSizeProperty, 10.0);
-            chevron.SetValue(TextBlock.ForegroundProperty, UiTheme.TextMuted);
-            chevron.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            chevron.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-            chevron.SetValue(DockPanel.DockProperty, Dock.Right);
-            dock.AppendChild(chevron);
-
             var info = new FrameworkElementFactory(typeof(StackPanel));
             info.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            info.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 8, 0));
+            info.SetValue(FrameworkElement.MarginProperty, new Thickness(14, 0, 4, 0));
             var title = new FrameworkElementFactory(typeof(TextBlock));
             title.SetBinding(TextBlock.TextProperty, new Binding("title"));
             title.SetValue(TextBlock.ForegroundProperty, UiTheme.TextPrimary);
-            title.SetValue(TextBlock.FontSizeProperty, 13.5);
+            title.SetValue(TextBlock.FontSizeProperty, 14.0);
             title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
             title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             title.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
@@ -647,7 +725,7 @@ namespace WallpaperManager.Desktop
             var meta = new FrameworkElementFactory(typeof(TextBlock));
             meta.SetBinding(TextBlock.TextProperty, new Binding(".") { Converter = new WallpaperMetaConverter() });
             meta.SetValue(TextBlock.ForegroundProperty, UiTheme.TextMuted);
-            meta.SetValue(TextBlock.FontSizeProperty, 10.5);
+            meta.SetValue(TextBlock.FontSizeProperty, 11.5);
             meta.SetValue(TextBlock.MarginProperty, new Thickness(0, 5, 0, 0));
             meta.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             meta.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
@@ -1316,6 +1394,88 @@ namespace WallpaperManager.Desktop
                 : UiTheme.ButtonContent("设为桌面壁纸", null, UiTheme.AccentInk, 13);
             stopButton.IsEnabled = !applying && wallpaper != null;
             pauseButton.IsEnabled = !applying && wallpaper != null;
+            bool hasLocalCache = selected != null && OfflineLibrary.HasLocalCache(selected);
+            cacheActionBar.Visibility = hasLocalCache ? Visibility.Visible : Visibility.Collapsed;
+            openCacheFolderButton.IsEnabled = hasLocalCache && !applying;
+            deleteCacheButton.IsEnabled = hasLocalCache && !applying;
+        }
+
+        private void OpenSelectedCacheFolder()
+        {
+            var item = wallpaperList.SelectedItem as WallpaperItem;
+            if (item == null) return;
+            string path = OfflineLibrary.GetLocalCachePath(item);
+            if (string.IsNullOrEmpty(path))
+            {
+                SetStatus("找不到这张壁纸的本地缓存，可能已被移动或删除。", true);
+                UpdateButtons();
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = "/select,\"" + path + "\"",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception error)
+            {
+                SetStatus("无法打开文件目录：" + FriendlyError(error), true);
+            }
+        }
+
+        private async Task DeleteSelectedCacheAsync()
+        {
+            if (applying) return;
+            var item = wallpaperList.SelectedItem as WallpaperItem;
+            if (item == null) return;
+            string path = OfflineLibrary.GetLocalCachePath(item);
+            if (string.IsNullOrEmpty(path))
+            {
+                SetStatus("找不到这张壁纸的本地缓存，可能已被移动或删除。", true);
+                UpdateButtons();
+                return;
+            }
+
+            bool wasActive = wallpaper != null && string.Equals(activeWallpaperId, item.workshopId, StringComparison.Ordinal);
+            string message = "确定要删除《" + item.title + "》的本地缓存吗？\n\n";
+            if (wasActive) message += "这是当前桌面壁纸，删除前会先停止壁纸并恢复静态壁纸。\n\n";
+            message += "将删除：" + path + "\n\n这不会影响服务器上的壁纸列表。";
+            if (MessageBox.Show(message, "删除本地缓存", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+                return;
+
+            applying = true;
+            wallpaperList.IsEnabled = false;
+            UpdateButtons();
+            try
+            {
+                if (wasActive) StopWallpaper();
+                selectionVersion++;
+                ClearLoadedPreview();
+                UpdateStageDefault();
+                wallpaperList.IsEnabled = false;
+                await Task.Delay(120);
+                string detail;
+                if (!OfflineLibrary.DeleteLocalCache(item, out detail))
+                {
+                    SetStatus("删除本地缓存失败：" + detail, true);
+                    return;
+                }
+                await RefreshAsync(false);
+                SetStatus((wasActive ? "已停止当前壁纸并删除本地缓存：" : "已删除本地缓存：") + item.title + "。", false);
+            }
+            catch (Exception error)
+            {
+                SetStatus("删除本地缓存失败：" + FriendlyError(error), true);
+            }
+            finally
+            {
+                applying = false;
+                wallpaperList.IsEnabled = true;
+                UpdateButtons();
+            }
         }
 
         private void DisposePreviewProxy()

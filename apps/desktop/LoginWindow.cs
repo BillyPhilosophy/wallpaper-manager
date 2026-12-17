@@ -129,10 +129,10 @@ namespace WallpaperManager.Desktop
             var hero = new Border
             {
                 Background = new LinearGradientBrush(
-                    (Color)ColorConverter.ConvertFromString("#211D27"),
-                    (Color)ColorConverter.ConvertFromString("#0D1119"), 112),
+                    (Color)ColorConverter.ConvertFromString("#231B12"),
+                    (Color)ColorConverter.ConvertFromString("#0D0C0A"), 112),
                 ClipToBounds = true,
-                BorderBrush = UiTheme.Solid("#1C2535"),
+                BorderBrush = UiTheme.Solid("#3A3023"),
                 BorderThickness = new Thickness(0, 0, 1, 0)
             };
             var grid = new Grid();
@@ -183,23 +183,24 @@ namespace WallpaperManager.Desktop
             content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var brand = new StackPanel { Orientation = Orientation.Horizontal };
-            brand.Children.Add(new Image { Source = icon, Width = 34, Height = 34, Margin = new Thickness(0, 0, 11, 0) });
+            brand.Children.Add(new Image { Source = icon, Width = 36, Height = 36, Margin = new Thickness(0, 0, 12, 0) });
             var brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            brandText.Children.Add(new TextBlock { Text = "WALLPAPER ATELIER", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Solid("#EADDC9") });
-            brandText.Children.Add(new TextBlock { Text = "桌面端", FontSize = 10.5, Foreground = UiTheme.TextMuted, Margin = new Thickness(0, 3, 0, 0) });
+            brandText.Children.Add(new TextBlock { Text = "Wallpaper Atelier", FontFamily = UiTheme.DisplayFont, FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary });
+            brandText.Children.Add(new TextBlock { Text = "DESKTOP STUDIO  /  桌面端", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextMuted, Margin = new Thickness(0, 2, 0, 0) });
             brand.Children.Add(brandText);
             content.Children.Add(brand);
 
             var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 20) };
-            var eyebrow = new TextBlock { Text = "DESKTOP STUDIO", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent };
+            var eyebrow = new TextBlock { Text = "AN ATELIER FOR YOUR DESKTOP", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent };
             middle.Children.Add(eyebrow);
             var headline = new TextBlock
             {
-                FontSize = 35,
+                FontFamily = UiTheme.DisplayFont,
+                FontSize = 42,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = UiTheme.TextPrimary,
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = 49,
+                LineHeight = 57,
                 Margin = new Thickness(0, 14, 0, 0)
             };
             headline.Inlines.Add(new Run("把喜欢的画面，"));
@@ -209,10 +210,10 @@ namespace WallpaperManager.Desktop
             var paragraph = new TextBlock
             {
                 Text = "视频、Scene 与 Web 壁纸的桌面工作台。\n在本地缓存中预览、选择，让壁纸真正属于你的桌面。",
-                FontSize = 13,
+                FontSize = 13.5,
                 Foreground = UiTheme.TextSecondary,
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = 24,
+                LineHeight = 25,
                 Margin = new Thickness(0, 20, 0, 0)
             };
             middle.Children.Add(paragraph);
@@ -220,9 +221,9 @@ namespace WallpaperManager.Desktop
             content.Children.Add(middle);
 
             var features = new StackPanel();
-            features.Children.Add(FeatureRow("本地缓存播放，不重复占用带宽"));
-            features.Children.Add(FeatureRow("Scene / Web 壁纸可在桌面直接交互"));
-            features.Children.Add(FeatureRow("登录凭据仅保留在本次运行中"));
+            features.Children.Add(FeatureRow("01", "本地缓存播放，不重复占用带宽"));
+            features.Children.Add(FeatureRow("02", "Scene / Web 壁纸可在桌面直接交互"));
+            features.Children.Add(FeatureRow("03", "登录凭据仅保留在本次运行中"));
             Grid.SetRow(features, 2);
             content.Children.Add(features);
 
@@ -231,12 +232,11 @@ namespace WallpaperManager.Desktop
             return hero;
         }
 
-        private static UIElement FeatureRow(string text)
+        private static UIElement FeatureRow(string index, string text)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 9) };
-            var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = UiTheme.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-            row.Children.Add(dot);
-            row.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = UiTheme.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 11) };
+            row.Children.Add(new TextBlock { Text = index, FontFamily = UiTheme.MonoFont, FontSize = 10.5, Foreground = UiTheme.Accent, Width = 28, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = text, FontSize = 12.5, Foreground = UiTheme.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
             return row;
         }
 
@@ -246,8 +246,8 @@ namespace WallpaperManager.Desktop
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 420 };
             panel.Child = stack;
 
-            stack.Children.Add(new TextBlock { Text = "DESKTOP CLIENT", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent });
-            var heading = new TextBlock { Text = "登录你的壁纸库", FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary, Margin = new Thickness(0, 8, 0, 0) };
+            stack.Children.Add(new TextBlock { Text = "DESKTOP CLIENT  /  SIGN IN", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent });
+            var heading = new TextBlock { Text = "登录你的壁纸库", FontFamily = UiTheme.DisplayFont, FontSize = 30, FontWeight = FontWeights.SemiBold, Foreground = UiTheme.TextPrimary, Margin = new Thickness(0, 8, 0, 0) };
             stack.Children.Add(heading);
             stack.Children.Add(new TextBlock { Text = "验证通过后进入桌面壁纸工作台。", FontSize = 12.5, Foreground = UiTheme.TextSecondary, Margin = new Thickness(0, 8, 0, 0) });
 
@@ -317,10 +317,10 @@ namespace WallpaperManager.Desktop
             {
                 var offlinePanel = new Border
                 {
-                    Background = UiTheme.Solid("#131C29"),
+                    Background = UiTheme.Solid("#1B1711"),
                     BorderBrush = UiTheme.Border,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(12),
+                    BorderThickness = new Thickness(0, 1, 0, 0),
+                    CornerRadius = new CornerRadius(0),
                     Padding = new Thickness(13, 11, 12, 11),
                     Margin = new Thickness(0, 14, 0, 0)
                 };
@@ -332,7 +332,7 @@ namespace WallpaperManager.Desktop
                 offlineCopy.Children.Add(new TextBlock
                 {
                     Text = "检测到 " + offlineWallpaperCount + " 张本机缓存壁纸，无需登录即可设置。",
-                    FontSize = 10.5,
+                    FontSize = 11,
                     Foreground = UiTheme.TextSecondary,
                     TextWrapping = TextWrapping.Wrap,
                     LineHeight = 17,
@@ -354,7 +354,7 @@ namespace WallpaperManager.Desktop
             var footer = new TextBlock
             {
                 Text = "凭据仅用于本次运行，不会写入磁盘。服务器地址会被记住。",
-                FontSize = 11,
+                FontSize = 11.5,
                 Foreground = UiTheme.TextMuted,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 16, 0, 0)
