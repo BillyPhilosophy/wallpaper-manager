@@ -2,6 +2,34 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布记录由 release-please 根据 Conventional Commits 自动维护。
 
+## [1.4.0](https://github.com/BillyPhilosophy/wallpaper-manager/compare/v1.3.0...v1.4.0) (2026-12-17)
+
+
+### 新增
+
+* **auth:** 添加 Authenticator 前置鉴权 ([6ff159c](https://github.com/BillyPhilosophy/wallpaper-manager/commit/6ff159cb669369f5834b97f15c49978684390382))
+* **desktop:** 合并 Windows 视频壁纸客户端 ([bde653c](https://github.com/BillyPhilosophy/wallpaper-manager/commit/bde653c86ef0bf16f1695a4e8894719ebe88eb90))
+* **desktop:** 增加本地缓存操作按钮并重构界面 ([b2c7c4a](https://github.com/BillyPhilosophy/wallpaper-manager/commit/b2c7c4a192517b7ce88c4d536294d12cf02021b9))
+* **desktop:** 支持 Scene/Web 完整缓存与桌面交互 ([0417820](https://github.com/BillyPhilosophy/wallpaper-manager/commit/0417820317a14e2869d84a347ca7bebc929996e1))
+* **desktop:** 支持免登录使用离线缓存壁纸 ([203dde5](https://github.com/BillyPhilosophy/wallpaper-manager/commit/203dde5c59cb4f99174eaf2b0de2e9b06d2a8178))
+* **desktop:** 支持关闭主窗口到系统托盘 ([bcd40b9](https://github.com/BillyPhilosophy/wallpaper-manager/commit/bcd40b98fc6321094c2c7408ed7de8634bf23092))
+* **desktop:** 新增 Windows 视频壁纸客户端 ([7d81e2d](https://github.com/BillyPhilosophy/wallpaper-manager/commit/7d81e2df9d8ff014d5c5fbc511c7ec93579776b5))
+* **desktop:** 重新设计桌面端图标 ([e09c1eb](https://github.com/BillyPhilosophy/wallpaper-manager/commit/e09c1ebc27492415af686078f07481f3e4184939))
+* **desktop:** 重构桌面端界面并增加前置登录 ([2e5c459](https://github.com/BillyPhilosophy/wallpaper-manager/commit/2e5c45914e9c8bedbe938d6322dd6294cf218433))
+
+
+### 修复
+
+* **auth:** 允许空密钥表示未启用鉴权 ([aa6c0f0](https://github.com/BillyPhilosophy/wallpaper-manager/commit/aa6c0f07feccacf00588adbd5e01f2c81d69b238))
+* **desktop:** 修复 Web 壁纸桌面交互失效 ([dd19858](https://github.com/BillyPhilosophy/wallpaper-manager/commit/dd1985891de93df4d383fe2441629010030eb25f))
+* **desktop:** 修复壁纸切换闪黑与当前壁纸状态 ([e71bc3f](https://github.com/BillyPhilosophy/wallpaper-manager/commit/e71bc3fc242cc63ece27ac79f5ad902d377e07fd))
+* **desktop:** 修复真实点击切换壁纸失败并标记本地缓存 ([526e0dd](https://github.com/BillyPhilosophy/wallpaper-manager/commit/526e0dd20c5f10dca33fef9760e4ab17756696d6))
+* **desktop:** 兼容经典 WorkerW 桌面布局 ([40a4be2](https://github.com/BillyPhilosophy/wallpaper-manager/commit/40a4be20b7a5b17f7aa15e1620954fed3c18a035))
+* **desktop:** 复用动态验证码会话避免重复登录 ([d2e8c13](https://github.com/BillyPhilosophy/wallpaper-manager/commit/d2e8c133c86ea16602f48ccad54241de5c379560))
+* **desktop:** 退出时可靠恢复 Windows 静态壁纸 ([02f096c](https://github.com/BillyPhilosophy/wallpaper-manager/commit/02f096c80b435aac99ef37e558654cfffd971459))
+* **web:** 支持欣赏背景时与壁纸交互 ([97edc3b](https://github.com/BillyPhilosophy/wallpaper-manager/commit/97edc3b6d2dfddbe87bbf78465428282fa9d3546))
+* **web:** 稳定搜索筛选与滚动位置恢复 ([1dd4fa7](https://github.com/BillyPhilosophy/wallpaper-manager/commit/1dd4fa73ea1f84dc679b1c9725b08e330d07ecce))
+
 ## [1.3.0](https://github.com/BillyPhilosophy/wallpaper-manager/compare/v1.2.0...v1.3.0) (2026-11-23)
 
 
