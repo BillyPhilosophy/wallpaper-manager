@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { PreviewDescriptor, Wallpaper, WorkshopItem } from '@wallpaper-manager/contracts';
-import { api, post, statusLabel, typeLabel } from '../api';
+import { api, formatSize, post, statusLabel, typeLabel } from '../api';
 import { useRemote } from '../hooks';
 import { OfficialPreview } from '../components/OfficialPreview';
 import { FavoriteButton } from '../components/FavoriteButton';
@@ -9,15 +9,6 @@ import { LivePreview, type PreviewQualityState } from '../features/live-preview/
 import { useAppearance } from '../features/appearance/AppearanceContext';
 import { Icon } from '../components/Icon';
 import { WorkshopStats } from '../components/WorkshopStats';
-
-function formatSize(value: unknown): string | null {
-  const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes <= 0) return null;
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
-}
 
 export function DetailPage() {
   const { workshopId = '' } = useParams();

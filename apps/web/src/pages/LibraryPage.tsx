@@ -79,7 +79,7 @@ export function LibraryPage() {
       const item = { ...wallpaper, metadataJson: wallpaper.metadataJson as Record<string, unknown>, localStatus: wallpaper.status, previewContentType: null };
       return <div className={`library-select-item${selected.includes(wallpaper.workshopId) ? ' is-selected' : ''}`} key={wallpaper.workshopId}>
         {selectionMode && <input className="library-select-checkbox" type="checkbox" aria-label={`选择 ${wallpaper.title}`} checked={selected.includes(wallpaper.workshopId)} onChange={() => toggleSelected(wallpaper.workshopId)}/>}
-        <WallpaperCard item={item} groups={(groups.data?.items || []).filter((group) => wallpaper.groupIds?.includes(group.id))} onFavoriteChange={refresh} action={!selectionMode ? <button className="card-icon-action danger" aria-label="删除" title="删除" onClick={() => void remove(wallpaper.workshopId)}><Icon name="trash" size={17}/></button> : null}/>
+        <WallpaperCard item={item} fileSizeBytes={wallpaper.fileSizeBytes} groups={(groups.data?.items || []).filter((group) => wallpaper.groupIds?.includes(group.id))} onFavoriteChange={refresh} action={!selectionMode ? <button className="card-icon-action danger" aria-label="删除" title="删除" onClick={() => void remove(wallpaper.workshopId)}><Icon name="trash" size={17}/></button> : null}/>
       </div>;
     })}</div>}
     {!loading && !error && data && !data.items.length ? <div className="empty-state">还没有匹配的壁纸。</div> : null}

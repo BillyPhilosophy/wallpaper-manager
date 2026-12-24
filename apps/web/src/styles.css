@@ -266,6 +266,7 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px v
 .detail-stats { margin-top: 14px; font-size: 12px; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .badges span, .status { padding: 3px 7px; border-radius: 6px; background: var(--chip); color: var(--chip-text); font-size: 9px; }
+.badges .card-size { margin-left: auto; background: transparent; color: var(--muted); }
 .badges .downloaded, .status.downloaded, .status.succeeded { background: rgba(55, 199, 139, .15); color: #62d6a3; }
 .badges .downloading, .status.downloading { background: var(--accent-soft); color: #70b7ff; }
 .status.failed { background: rgba(255, 99, 99, .15); color: #ff9191; }
