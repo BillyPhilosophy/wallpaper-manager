@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { WorkshopController } from '../src/workshop/workshop.controller';
 
 describe('Steam subscription synchronization', () => {
@@ -64,6 +65,20 @@ describe('Steam subscription synchronization', () => {
     expect(params.has('taggroups[0][tags][0]')).toBe(false);
     expect(result.total).toBe(1);
     expect(result.cursor).toBeNull();
+  });
+
+  it('skips metadata writes when search results have not changed locally', async () => {
+    vi.stubEnv('STEAM_WEB_API_KEY', 'test-key');
+    const unchanged = { publishedfileid: '123', title: 'Unchanged title', description: 'Same description', preview_url: 'https://example.test/a.jpg', tags: [{ tag: 'Scene' }] };
+    const changed = { publishedfileid: '124', title: 'New title', description: 'New description', preview_url: 'https://example.test/b.jpg', tags: [{ tag: 'Scene' }] };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ response: { total: 2, publishedfiledetails: [unchanged, changed] } }))));
+    const existingUnchanged = { workshopId: '123', status: 'downloaded', type: 'scene', contentRating: 'everyone', subscribed: false, title: unchanged.title, description: unchanged.description, officialPreviewUrl: unchanged.preview_url, metadataJson: JSON.stringify(unchanged) };
+    const existingChanged = { ...existingUnchanged, workshopId: '124', title: 'Old title' };
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const db = { wallpaper: { findMany: vi.fn().mockResolvedValue([existingUnchanged, existingChanged]), updateMany }, favorite: { findMany: vi.fn().mockResolvedValue([]) } };
+    await new WorkshopController({ db } as any).search('metadata-write-check', '1', '20', '', '', 'vote');
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workshopId: '124' }, data: expect.objectContaining({ title: 'New title' }) }));
   });
 
   it('rejects filters that cannot be represented by upstream tags', async () => {

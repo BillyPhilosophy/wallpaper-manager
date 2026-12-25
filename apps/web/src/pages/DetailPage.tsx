@@ -28,9 +28,9 @@ export function DetailPage() {
   const [quality, setQuality] = useState<PreviewQualityState | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const { settings, update: updateAppearance } = useAppearance();
-  const remote = useRemote<WorkshopItem>(() => api(`/workshop/items/${workshopId}`), [workshopId]);
-  const local = useRemote<Wallpaper>(() => api(`/wallpapers/${workshopId}`), [workshopId]);
-  const descriptor = useRemote<PreviewDescriptor>(() => api(`/wallpapers/${workshopId}/preview-descriptor`), [workshopId, local.data?.status]);
+  const remote = useRemote<WorkshopItem>((signal) => api(`/workshop/items/${workshopId}`, { signal }), [workshopId], 0, `/workshop/items/${workshopId}`);
+  const local = useRemote<Wallpaper>((signal) => api(`/wallpapers/${workshopId}`, { signal }), [workshopId], 0, `/wallpapers/${workshopId}`);
+  const descriptor = useRemote<PreviewDescriptor>((signal) => api(`/wallpapers/${workshopId}/preview-descriptor`, { signal }), [workshopId, local.data?.status], 0, `/wallpapers/${workshopId}/preview-descriptor`);
   const item = remote.data?.workshopId === workshopId ? remote.data : null;
   const wallpaper = local.data?.workshopId === workshopId ? local.data : null;
   const downloaded = wallpaper?.status === 'downloaded';
@@ -138,7 +138,7 @@ export function DetailPage() {
     </div>
     <div className="detail-layout">
       <div className={`detail-preview${immersive ? ' preview-immersive' : ''}${landscape ? ' preview-landscape' : ''}`} ref={previewRef} onPointerMove={showControls} onPointerDown={showControls} onFocusCapture={showControls}>
-        {live && descriptor.data && downloaded ? <LivePreview descriptor={descriptor.data} paused={paused} audioEnabled={settings.audioEnabled} volume={volume} fit={fit} videoControls={!expanded} autoQuality={settings.autoQuality} onQualityChange={setQuality} cacheVersion={wallpaper?.updatedAt || ''}/> : <OfficialPreview url={wallpaper?.officialPreviewUrl || item?.officialPreviewUrl || null} title={title}/>}
+        {live && descriptor.data && downloaded ? <LivePreview descriptor={descriptor.data} paused={paused} audioEnabled={settings.audioEnabled} volume={volume} fit={fit} videoControls={!expanded} autoQuality={settings.autoQuality} onQualityChange={setQuality} cacheVersion={descriptor.data?.contentVersion || ''}/> : <OfficialPreview url={wallpaper?.officialPreviewUrl || item?.officialPreviewUrl || null} title={title}/>}
         {live && downloaded && !expanded && <><button type="button" className="preview-fullscreen" aria-pressed={expanded} onClick={() => void toggleFullscreen()}>全屏预览</button><button type="button" className="preview-landscape-entry" onClick={() => void toggleLandscape()}>横屏预览</button></>}
         {live && downloaded && expanded && <>
           <div className={`preview-controls${controlsVisible ? '' : ' is-hidden'}`} role="toolbar" aria-label="预览控制" inert={!controlsVisible}>

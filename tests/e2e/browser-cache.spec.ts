@@ -1,207 +1,181 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
+import { enableCache, expectUsageEntries, fetchResource, swMessage } from './cache-helpers';
 
-test('browser cache is opt-in, versioned, range-aware, and clearable', async ({ page }) => {
-  test.skip(true, '浏览器缓存暂时停用');
-  let updatedAt = '2026-01-01T00:00:00.000Z';
-  let content = 'video-content-v1';
-  let networkRequests = 0;
+test('caches Scene packages and no-store Web HTML plus subresources by path with version isolation', async ({ page }) => {
+  const counts = new Map<string, number>();
+  const scenePkg = Buffer.from('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
+  const webFiles: Record<string, { body: string; type: string }> = {
+    'index.html': { body: '<!doctype html><html><head></head><body>web-v1</body></html>', type: 'text/html; charset=utf-8' },
+    'app.js': { body: 'console.log("web-v1")', type: 'text/javascript' },
+    'style.css': { body: 'body { color: red }', type: 'text/css' },
+  };
   const server = createServer((request, response) => {
-    if (request.url !== '/api/wallpapers/123/resources/video.mp4') {
-      response.writeHead(404).end();
+    const url = new URL(request.url || '', 'http://127.0.0.1');
+    const key = url.pathname;
+    counts.set(key, (counts.get(key) || 0) + 1);
+    if (key === '/api/wallpapers/456/resources/scene.pkg') {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+      if (range) {
+        const start = Number(range[1]);
+        const end = range[2] ? Math.min(Number(range[2]), scenePkg.length - 1) : scenePkg.length - 1;
+        response.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${scenePkg.length}`, 'Cache-Control': 'no-store' }).end(scenePkg.subarray(start, end + 1));
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(scenePkg.length), 'Cache-Control': 'no-store' }).end(scenePkg);
       return;
     }
-    networkRequests += 1;
-    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(Buffer.byteLength(content)), 'Accept-Ranges': 'bytes' }).end(content);
+    const webMatch = /^\/api\/wallpapers\/789\/resources\/(.+)$/.exec(key);
+    if (webMatch && webFiles[webMatch[1]]) {
+      const file = webFiles[webMatch[1]];
+      response.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'no-store' }).end(file.body);
+      return;
+    }
+    response.writeHead(404).end();
   });
   await new Promise<void>((resolve) => server.listen(3000, '127.0.0.1', resolve));
   try {
-    const wallpaper = {
-      workshopId: '123', title: 'Cached video', description: null, type: 'video', contentRating: 'everyone', subscribed: false, favorited: false,
-      officialPreviewUrl: null, metadataJson: {}, localRelativePath: '123', status: 'downloaded', fileSizeBytes: '1024',
-      lastErrorCode: null, lastErrorMessage: null, downloadedAt: updatedAt, createdAt: updatedAt, updatedAt,
-    };
-    await page.route('**/api/workshop/items/123', (route) => route.fulfill({ json: { ...wallpaper, localStatus: 'downloaded', previewContentType: null } }));
-    await page.route('**/api/wallpapers/123', (route) => route.fulfill({ json: { ...wallpaper, updatedAt } }));
-    await page.route('**/api/wallpapers/123/preview-descriptor', (route) => route.fulfill({ json: { workshopId: '123', mode: 'local-video', type: 'video', resourceBaseUrl: '/api/wallpapers/123/resources', entry: 'video.mp4', fallbackPreviewUrl: null, degraded: false, message: null } }));
-    await page.route('**/api/system/capabilities', (route) => route.fulfill({ json: { workerReady: true, steamAuthenticated: false, steamApiKeyConfigured: true, livePreviewTypes: ['scene', 'web'], webwallglVersion: '3.0.2' } }));
-    await page.route('**/api/steam/auth/status', (route) => route.fulfill({ json: { status: 'auth_required', message: null, accountName: null, steamId: null, updatedAt } }));
-    await page.route('**/api/steam/auth/qr', (route) => route.fulfill({ json: { status: 'auth_required', qrCode: null, updatedAt: null } }));
-    await page.route('**/api/wallpapers?**', (route) => route.fulfill({ json: { items: [wallpaper], page: 1, pageSize: 100, total: 1 } }));
+    await enableCache(page);
+    await swMessage(page, { type: 'wm-cache-prepare', workshopId: '456', version: 'scene-hash-1' });
+    await swMessage(page, { type: 'wm-cache-prepare', workshopId: '789', version: 'web-hash-1' });
 
-    await page.goto('/settings');
-    const toggle = page.getByRole('switch', { name: '在此浏览器中缓存壁纸资源', exact: true });
-    await expect(toggle).not.toBeChecked();
-    await toggle.check();
+    const urls = [
+      '/api/wallpapers/456/resources/scene.pkg',
+      '/api/wallpapers/789/resources/index.html',
+      '/api/wallpapers/789/resources/app.js',
+      '/api/wallpapers/789/resources/style.css',
+    ];
+    for (const url of urls) {
+      expect(await fetchResource(page, url)).toMatchObject({ status: 200, cache: 'MISS' });
+    }
+    await expectUsageEntries(page, 4);
 
-    await page.goto('/wallpaper/123');
-    await page.getByRole('button', { name: '启动实时预览', exact: true }).click();
-    await expect(page.getByLabel('本地视频实时预览')).toBeVisible({ timeout: 15000 });
-    const load = async (range?: string) => page.evaluate(async ({ range }) => {
-      const response = await fetch('/api/wallpapers/123/resources/video.mp4', range ? { headers: { Range: range } } : undefined);
-      return { status: response.status, cache: response.headers.get('x-wallpaper-cache'), contentRange: response.headers.get('content-range'), body: await response.text() };
-    }, { range });
+    const countsAfterFill = Object.fromEntries(counts);
+    const htmlHit = await fetchResource(page, urls[1]);
+    expect(htmlHit.cache).toBe('HIT');
+    expect(htmlHit.contentType).toContain('text/html');
+    expect(htmlHit.body).toContain('web-v1');
+    expect((await fetchResource(page, urls[0], 'bytes=4-11'))).toMatchObject({ status: 206, cache: 'HIT', contentRange: 'bytes 4-11/64', body: '456789ab' });
+    expect((await fetchResource(page, urls[2])).cache).toBe('HIT');
+    expect((await fetchResource(page, urls[3])).cache).toBe('HIT');
+    expect(Object.fromEntries(counts)).toEqual(countsAfterFill);
 
-    expect(await load()).toMatchObject({ status: 200, cache: 'MISS', body: 'video-content-v1' });
-    expect(await load()).toMatchObject({ status: 200, cache: 'HIT', body: 'video-content-v1' });
-    expect(await load('bytes=0-4')).toMatchObject({ status: 206, cache: 'HIT', contentRange: 'bytes 0-4/16', body: 'video' });
-    expect(networkRequests).toBe(1);
+    webFiles['app.js'] = { body: 'console.log("web-v2")', type: 'text/javascript' };
+    await swMessage(page, { type: 'wm-cache-prepare', workshopId: '789', version: 'web-hash-2' });
+    expect(await fetchResource(page, urls[2])).toMatchObject({ cache: 'MISS', body: 'console.log("web-v2")' });
+    await expect.poll(async () => (await fetchResource(page, urls[2])).cache).toBe('HIT');
+    expect(await fetchResource(page, urls[2])).toMatchObject({ cache: 'HIT', body: 'console.log("web-v2")' });
+    await expect.poll(async () => (await fetchResource(page, urls[1])).cache).toBe('HIT');
 
-    updatedAt = '2026-01-02T00:00:00.000Z';
-    content = 'video-content-v2';
-    await page.reload();
-    await page.getByRole('button', { name: '启动实时预览', exact: true }).click();
-    await expect(page.getByLabel('本地视频实时预览')).toBeVisible({ timeout: 15000 });
-    expect(await load()).toMatchObject({ status: 200, cache: 'MISS', body: 'video-content-v2' });
-    expect(await load()).toMatchObject({ status: 200, cache: 'HIT', body: 'video-content-v2' });
-    expect(networkRequests).toBe(2);
-
-    await page.goto('/settings');
-    await expect(page.getByText('16 B · 1 个文件', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '清除浏览器缓存', exact: true }).click();
-    await expect(page.getByText('0 B · 0 个文件', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '清除浏览器缓存', exact: true })).toBeEnabled();
+    expect(await fetchResource(page, '/api/wallpapers/789/resources/index.html')).toMatchObject({ cache: 'HIT' });
+    expect(await fetchResource(page, '/api/wallpapers/456/resources/scene.pkg?wm-video-cache=1', 'bytes=0-3')).toMatchObject({ status: 206, cache: 'HIT', body: '0123' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
-async function cacheState(page: Page, key: string) {
-  return page.evaluate(async (key) => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('wallpaper-browser-cache-v1', 1);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const value = await new Promise<unknown>((resolve, reject) => {
-      const request = database.transaction('state', 'readonly').objectStore('state').get(key);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    database.close();
-    return value ?? null;
-  }, key);
-}
+test('streams partial previews immediately while background full download runs without duplicate fills', async ({ page }) => {
+  const firstHalf = 'A'.repeat(64);
+  const secondHalf = 'B'.repeat(64);
+  const fullBody = firstHalf + secondHalf;
+  let rangeRequests = 0;
+  let fullRequests = 0;
+  let releaseFill!: () => void;
+  const fillGate = new Promise<void>((resolve) => { releaseFill = resolve; });
+  let notifyFillStarted!: () => void;
+  const fillStarted = new Promise<void>((resolve) => { notifyFillStarted = resolve; });
 
-async function cachedEntries(page: Page) {
-  return page.evaluate(async () => {
-    let entries = 0;
-    for (const name of await caches.keys()) {
-      if (!name.startsWith('wallpaper-resources-')) continue;
-      entries += (await (await caches.open(name)).keys()).length;
-    }
-    return entries;
-  });
-}
-
-async function fetchResource(page: Page, url: string) {
-  return page.evaluate(async (url) => {
-    const response = await fetch(url);
-    return { status: response.status, cache: response.headers.get('x-wallpaper-cache'), body: await response.text() };
-  }, url);
-}
-
-test('concurrent downloads and controls cannot resurrect stale cache', async ({ page, context }) => {
-  test.skip(true, '浏览器缓存暂时停用');
-  test.setTimeout(90000);
-  let updatedAt = '2026-01-01T00:00:00.000Z';
-  let content = 'video-content-v1';
-  const counts = new Map<string, number>();
-  const gates = new Map<string, Promise<void>>();
-  const started = new Map<string, () => void>();
   const server = createServer(async (request, response) => {
     const url = new URL(request.url || '', 'http://127.0.0.1');
-    if (url.pathname !== '/api/wallpapers/123/resources/video.mp4') {
-      response.writeHead(404).end();
+    if (url.pathname !== '/api/wallpapers/555/resources/video.mp4') { response.writeHead(404).end(); return; }
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+    if (range) {
+      rangeRequests += 1;
+      const start = Number(range[1]);
+      const end = range[2] ? Math.min(Number(range[2]), fullBody.length - 1) : fullBody.length - 1;
+      response.writeHead(206, { 'Content-Type': 'video/mp4', 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${fullBody.length}`, 'Cache-Control': 'no-store' }).end(fullBody.slice(start, end + 1));
       return;
     }
-    const name = url.searchParams.get('case') || '';
-    counts.set(name, (counts.get(name) || 0) + 1);
-    started.get(name)?.();
-    if (gates.has(name)) await gates.get(name);
-    if (name === 'abort' && counts.get(name) === 1) {
-      response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(Buffer.byteLength(content)) });
-      response.write(content.slice(0, 5));
-      setTimeout(() => response.destroy(), 20);
-      return;
-    }
-    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(Buffer.byteLength(content)), 'Accept-Ranges': 'bytes' }).end(content);
+    fullRequests += 1;
+    notifyFillStarted();
+    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(fullBody.length), 'Cache-Control': 'no-store' });
+    response.write(firstHalf);
+    await fillGate;
+    response.end(secondHalf);
   });
   await new Promise<void>((resolve) => server.listen(3000, '127.0.0.1', resolve));
-  const other = await context.newPage();
   try {
-    const wallpaper = {
-      workshopId: '123', title: 'Concurrent video', description: null, type: 'video', contentRating: 'everyone', subscribed: false, favorited: false,
-      officialPreviewUrl: null, metadataJson: {}, localRelativePath: '123', status: 'downloaded', fileSizeBytes: '1024',
-      lastErrorCode: null, lastErrorMessage: null, downloadedAt: updatedAt, createdAt: updatedAt, updatedAt,
-    };
-    await context.route('**/api/workshop/items/123', (route) => route.fulfill({ json: { ...wallpaper, localStatus: 'downloaded', previewContentType: null } }));
-    await context.route('**/api/wallpapers/123', (route) => route.fulfill({ json: { ...wallpaper, updatedAt } }));
-    await context.route('**/api/wallpapers/123/preview-descriptor', (route) => route.fulfill({ json: { workshopId: '123', mode: 'local-video', type: 'video', resourceBaseUrl: '/api/wallpapers/123/resources', entry: 'video.mp4', fallbackPreviewUrl: null, degraded: false, message: null } }));
-    await context.route('**/api/system/capabilities', (route) => route.fulfill({ json: { workerReady: true, steamAuthenticated: false, steamApiKeyConfigured: true, livePreviewTypes: ['scene', 'web'], webwallglVersion: '3.0.2' } }));
-    await context.route('**/api/steam/auth/status', (route) => route.fulfill({ json: { status: 'auth_required', message: null, accountName: null, steamId: null, updatedAt } }));
-    await context.route('**/api/steam/auth/qr', (route) => route.fulfill({ json: { status: 'auth_required', qrCode: null, updatedAt: null } }));
-    await context.route('**/api/wallpapers?**', (route) => route.fulfill({ json: { items: [wallpaper], page: 1, pageSize: 100, total: 1 } }));
+    await enableCache(page);
+    await swMessage(page, { type: 'wm-cache-prepare', workshopId: '555', version: 'stream-v1' });
+    const url = '/api/wallpapers/555/resources/video.mp4';
 
-    await page.goto('/settings');
-    await page.getByRole('switch', { name: '在此浏览器中缓存壁纸资源', exact: true }).check();
-    await page.goto('/wallpaper/123');
-    await page.getByRole('button', { name: '启动实时预览', exact: true }).click();
-    await expect(page.getByLabel('本地视频实时预览')).toBeVisible({ timeout: 15000 });
+    const first = fetchResource(page, url, 'bytes=0-63');
+    const fastFirst = await Promise.race([
+      first,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('首次预览被后台完整下载阻塞')), 3000)),
+    ]);
+    expect(fastFirst).toMatchObject({ status: 206, cache: 'MISS', body: firstHalf });
+    await fillStarted;
 
-    const dedupUrl = '/api/wallpapers/123/resources/video.mp4?case=dedup';
-    const dedup = await Promise.all([fetchResource(page, dedupUrl), fetchResource(page, dedupUrl)]);
-    expect(dedup.every((item) => item.cache === 'MISS' && item.body === 'video-content-v1')).toBe(true);
-    expect(counts.get('dedup')).toBe(1);
+    const concurrent = await Promise.all([fetchResource(page, url, 'bytes=0-63'), fetchResource(page, url, 'bytes=64-127')]);
+    expect(concurrent.every((item) => item.cache === 'MISS' && item.status === 206)).toBe(true);
+    expect(fullRequests).toBe(1);
+    expect(rangeRequests).toBe(3);
 
-    let releaseClear!: () => void;
-    gates.set('clear', new Promise<void>((resolve) => { releaseClear = resolve; }));
-    const clearStarted = new Promise<void>((resolve) => started.set('clear', resolve));
-    const clearDownload = fetchResource(page, '/api/wallpapers/123/resources/video.mp4?case=clear');
-    await clearStarted;
-    await other.goto('/settings');
-    await other.getByRole('button', { name: '清除浏览器缓存', exact: true }).click();
-    await expect(other.getByText('0 B · 0 个文件', { exact: true })).toBeVisible();
-    releaseClear();
-    expect((await clearDownload).body).toBe('video-content-v1');
-    expect(await cachedEntries(page)).toBe(0);
-
-    let releaseDisable!: () => void;
-    gates.set('disable', new Promise<void>((resolve) => { releaseDisable = resolve; }));
-    const disableStarted = new Promise<void>((resolve) => started.set('disable', resolve));
-    const disableDownload = fetchResource(page, '/api/wallpapers/123/resources/video.mp4?case=disable');
-    await disableStarted;
-    await other.getByRole('switch', { name: '在此浏览器中缓存壁纸资源', exact: true }).uncheck();
-    await expect.poll(() => cacheState(other, 'enabled')).toBe(false);
-    releaseDisable();
-    expect((await disableDownload).body).toBe('video-content-v1');
-    expect(await cachedEntries(page)).toBe(0);
-
-    await other.getByRole('switch', { name: '在此浏览器中缓存壁纸资源', exact: true }).check();
-    await expect.poll(() => cacheState(other, 'enabled')).toBe(true);
-    updatedAt = '2026-01-02T00:00:00.000Z';
-    content = 'video-content-v2';
-    await page.reload();
-    await page.getByRole('button', { name: '启动实时预览', exact: true }).click();
-    await expect(page.getByLabel('本地视频实时预览')).toBeVisible({ timeout: 15000 });
-    expect(await fetchResource(page, '/api/wallpapers/123/resources/video.mp4?case=version')).toMatchObject({ cache: 'MISS', body: 'video-content-v2' });
-
-    updatedAt = '2026-01-01T00:00:00.000Z';
-    content = 'video-content-v1';
-    await page.reload();
-    await page.getByRole('button', { name: '启动实时预览', exact: true }).click();
-    await expect(page.getByLabel('本地视频实时预览')).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => cacheState(page, 'version:123')).toBe('2026-01-02T00:00:00.000Z');
-    expect(await fetchResource(page, '/api/wallpapers/123/resources/video.mp4?case=version')).toMatchObject({ cache: 'HIT', body: 'video-content-v2' });
-    expect(counts.get('version')).toBe(1);
-
-    const abortUrl = '/api/wallpapers/123/resources/video.mp4?case=abort';
-    expect(await fetchResource(page, abortUrl)).toMatchObject({ cache: 'MISS', body: 'video-content-v1' });
-    expect(await fetchResource(page, abortUrl)).toMatchObject({ cache: 'HIT', body: 'video-content-v1' });
-    expect(counts.get('abort')).toBe(2);
+    releaseFill();
+    await expectUsageEntries(page, 1);
+    const beforeHits = rangeRequests;
+    expect(await fetchResource(page, url, 'bytes=64-127')).toMatchObject({ status: 206, cache: 'HIT', contentRange: 'bytes 64-127/128', body: secondHalf });
+    expect(await fetchResource(page, url)).toMatchObject({ status: 200, cache: 'HIT', body: fullBody });
+    expect(rangeRequests).toBe(beforeHits);
+    expect(fullRequests).toBe(1);
   } finally {
-    await other.close();
+    releaseFill();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
+test('clearing or disabling during an in-flight fill aborts download and never resurrects entries', async ({ page }) => {
+  let fullRequests = 0;
+  let abortedByClient = 0;
+  let releaseFill!: () => void;
+  const fillGate = new Promise<void>((resolve) => { releaseFill = resolve; });
+
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url || '', 'http://127.0.0.1');
+    if (url.pathname !== '/api/wallpapers/777/resources/video.mp4') { response.writeHead(404).end(); return; }
+    if (request.headers.range) {
+      response.writeHead(206, { 'Content-Type': 'video/mp4', 'Content-Length': '4', 'Content-Range': 'bytes 0-3/8', 'Cache-Control': 'no-store' }).end('abcd');
+      return;
+    }
+    fullRequests += 1;
+    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': '8', 'Cache-Control': 'no-store' });
+    response.write('abcd');
+    response.on('close', () => { if (!response.writableEnded) abortedByClient += 1; });
+    await fillGate;
+    if (!response.writableEnded) response.end('efgh');
+  });
+  await new Promise<void>((resolve) => server.listen(3000, '127.0.0.1', resolve));
+  try {
+    await enableCache(page);
+    await swMessage(page, { type: 'wm-cache-prepare', workshopId: '777', version: 'clear-v1' });
+    const url = '/api/wallpapers/777/resources/video.mp4';
+
+    expect(await fetchResource(page, url, 'bytes=0-3')).toMatchObject({ cache: 'MISS', body: 'abcd' });
+    await expect.poll(() => fullRequests).toBe(1);
+    await swMessage(page, { type: 'wm-cache-clear' });
+    await expect.poll(() => abortedByClient).toBe(1);
+    releaseFill();
+    await expectUsageEntries(page, 0);
+
+    expect(await fetchResource(page, url, 'bytes=0-3')).toMatchObject({ cache: 'MISS', body: 'abcd' });
+    await expectUsageEntries(page, 1);
+    await swMessage(page, { type: 'wm-cache-enabled', enabled: false });
+    await swMessage(page, { type: 'wm-cache-clear' });
+    releaseFill();
+    expect(await fetchResource(page, url, 'bytes=0-3')).toMatchObject({ cache: null, body: 'abcd' });
+  } finally {
+    releaseFill();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

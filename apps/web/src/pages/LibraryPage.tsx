@@ -29,15 +29,16 @@ export function LibraryPage() {
   const [targetGroup, setTargetGroup] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [density, setDensity] = useGridDensity();
-  const groups = useRemote<{ items: WallpaperGroup[]; system?: { all: number; ungrouped: number } }>(() => api('/groups'), []);
-  const { data, error, loading, reload } = useRemote<Page<Wallpaper>>(() => {
+  const groups = useRemote<{ items: WallpaperGroup[]; system?: { all: number; ungrouped: number } }>((signal) => api('/groups', { signal }), [], 0, '/groups');
+  const listParams = new URLSearchParams({ q, status: 'downloaded', page: String(page), pageSize: '24' });
+  if (types.length < typeOptions.length) listParams.set('type', types.join(','));
+  if (ratings.length < ratingOptions.length) listParams.set('rating', ratings.join(','));
+  if (groupId) listParams.set('groupId', groupId);
+  const listUrl = `/wallpapers?${listParams}`;
+  const { data, error, loading, reload } = useRemote<Page<Wallpaper>>((signal) => {
     if (!types.length || !ratings.length) return Promise.resolve({ items: [], page, pageSize: 24, total: 0 });
-    const params = new URLSearchParams({ q, status: 'downloaded', page: String(page), pageSize: '24' });
-    if (types.length < typeOptions.length) params.set('type', types.join(','));
-    if (ratings.length < ratingOptions.length) params.set('rating', ratings.join(','));
-    if (groupId) params.set('groupId', groupId);
-    return api(`/wallpapers?${params}`);
-  }, [q, types, ratings, groupId, page]);
+    return api(listUrl, { signal });
+  }, [q, types, ratings, groupId, page], 0, listUrl);
   const maxPage = Math.max(1, Math.ceil((data?.total || 0) / 24));
   const resetPage = () => { librarySession.page = 1; setPage(1); };
   useEffect(() => {

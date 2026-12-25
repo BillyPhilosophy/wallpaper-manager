@@ -63,7 +63,7 @@ export class WorkshopController {
     const local = await this.infra.db.wallpaper.findMany({ where: { workshopId: { in: ids } } }); const states = new Map(local.map((entry) => [entry.workshopId, entry]));
     const favs = await this.infra.db.favorite.findMany({ where: { workshopId: { in: ids } }, select: { workshopId: true } }); const favSet = new Set(favs.map((f) => f.workshopId));
     const items = details.map((entry: any) => { const workshopId = String(entry.publishedfileid); const state = states.get(workshopId); return item(entry, state ? { ...state, favorited: favSet.has(workshopId) } : (favSet.has(workshopId) ? { status: 'not_downloaded', type: 'unknown', contentRating: 'unrated', subscribed: false, favorited: true } : undefined)); });
-    await Promise.all(items.map((entry: WorkshopItem) => this.infra.db.wallpaper.updateMany({ where: { workshopId: entry.workshopId }, data: { title: entry.title, description: entry.description, officialPreviewUrl: entry.officialPreviewUrl, metadataJson: JSON.stringify(entry.metadataJson) } })));
+    await persistChangedMetadata(this.infra.db, local, items);
     return { items, cursor: null, total: Number(body.response?.total || items.length) };
   }
   @Get('items/:workshopId')
@@ -113,7 +113,7 @@ export class WorkshopController {
       const state = states.get(workshopId);
       return item(entry, state ? { ...state, favorited: favSet.has(workshopId) } : (favSet.has(workshopId) ? { status: 'not_downloaded', type: 'unknown', contentRating: 'unrated', subscribed: false, favorited: true } : undefined));
     });
-    await Promise.all(items.map((entry: WorkshopItem) => this.infra.db.wallpaper.updateMany({ where: { workshopId: entry.workshopId }, data: { title: entry.title, description: entry.description, officialPreviewUrl: entry.officialPreviewUrl, metadataJson: JSON.stringify(entry.metadataJson) } })));
+    await persistChangedMetadata(this.infra.db, local, items);
     return { author, items, page, pageSize, total: Number(body.response?.total || items.length) };
   }
   @Get('subscriptions/sync')
@@ -173,6 +173,22 @@ export class WorkshopController {
     subscriptionSync = { ...subscriptionSync, status: 'succeeded', message: null, updatedAt: new Date().toISOString() };
     console.log(`[subscriptions] sync succeeded total=${ids.length}`);
   }
+}
+
+async function persistChangedMetadata(db: any, existingRows: any[], items: WorkshopItem[]): Promise<void> {
+  const existing = new Map(existingRows.map((row) => [row.workshopId, row]));
+  const changed = items.filter((entry) => {
+    const row: any = existing.get(entry.workshopId);
+    if (!row) return false;
+    return row.title !== entry.title
+      || (row.description ?? null) !== (entry.description ?? null)
+      || (row.officialPreviewUrl ?? null) !== (entry.officialPreviewUrl ?? null)
+      || row.metadataJson !== JSON.stringify(entry.metadataJson);
+  });
+  await Promise.all(changed.map((entry) => db.wallpaper.updateMany({
+    where: { workshopId: entry.workshopId },
+    data: { title: entry.title, description: entry.description, officialPreviewUrl: entry.officialPreviewUrl, metadataJson: JSON.stringify(entry.metadataJson) },
+  })));
 }
 
 function subscriptionErrorCode(error: unknown): string {

@@ -11,9 +11,8 @@ export function LivePreview({ descriptor, background = false, paused = false, au
   const resumeVideo = useRef(false);
   const qualityCallback = useRef(onQualityChange);
   qualityCallback.current = onQualityChange;
-  const { enabled: cacheEnabled, prepare: prepareCache } = useBrowserCache();
-  const videoCacheEnabled = cacheEnabled && !background && descriptor.mode === 'local-video' && descriptor.type === 'video' && !!cacheVersion;
-  const [cacheReady, setCacheReady] = useState(!videoCacheEnabled);
+  const { enabled: cacheEnabled, supported: cacheSupported, prepare: prepareCache, cancel: cancelCache } = useBrowserCache();
+  const shouldCache = cacheEnabled && cacheSupported && !!cacheVersion && descriptor.mode !== 'official-preview';
   const [error, setError] = useState('');
   const postDescriptor = () => {
     frame.current?.contentWindow?.postMessage({ type: 'wm-preview-mount', descriptor, options: background ? { fit: 'cover', fps: 30, interactive: false, autoQuality } : { fit, autoQuality } }, '*');
@@ -31,15 +30,10 @@ export function LivePreview({ descriptor, background = false, paused = false, au
     frame.current?.contentWindow?.postMessage({ type: 'wm-preview-auto-quality', enabled: autoQuality }, '*');
   };
   useEffect(() => {
-    let active = true;
-    if (!videoCacheEnabled) {
-      setCacheReady(true);
-    } else {
-      setCacheReady(false);
-      void prepareCache(descriptor.workshopId, cacheVersion).finally(() => { if (active) setCacheReady(true); });
-    }
-    return () => { active = false; };
-  }, [videoCacheEnabled, cacheVersion, descriptor.workshopId, prepareCache]);
+    if (!shouldCache) return;
+    void prepareCache(descriptor.workshopId, cacheVersion);
+    return () => cancelCache(descriptor.workshopId, cacheVersion);
+  }, [shouldCache, cacheVersion, descriptor.workshopId, prepareCache, cancelCache]);
   useEffect(() => {
     setError('');
     if (descriptor.mode === 'official-preview' || descriptor.mode === 'local-video') return;
@@ -99,15 +93,13 @@ export function LivePreview({ descriptor, background = false, paused = false, au
       window.removeEventListener('keydown', sync);
     };
   }, [background, paused, audioEnabled, volume, descriptor.mode, descriptor.workshopId]);
-  if (!cacheReady && descriptor.mode !== 'official-preview') return background ? null : <div className="loading">正在准备浏览器缓存…</div>;
   if (descriptor.mode === 'official-preview' || error) {
     if (background) return null;
     return <div><OfficialPreview url={descriptor.fallbackPreviewUrl} title="官方预览" /><p className="notice">{error ? `实时预览已降级：${error}` : descriptor.message}</p></div>;
   }
   if (descriptor.mode === 'local-video' && descriptor.resourceBaseUrl && descriptor.entry) {
     const source = `${descriptor.resourceBaseUrl.replace(/\/$/, '')}/${descriptor.entry.split('/').map(encodeURIComponent).join('/')}`;
-    const sourceWithCache = videoCacheEnabled ? `${source}?wm-video-cache=1` : source;
-    return <video ref={video} className={`preview local-video${background ? ' background-renderer' : ''}`} style={{ objectFit: background ? 'cover' : fit }} src={sourceWithCache} controls={!background && videoControls} autoPlay={background && !paused && !document.hidden} muted={!audioEnabled || document.hidden} loop={background && backgroundLoop} playsInline onEnded={onEnded} preload={background ? 'auto' : 'none'} aria-label={background ? undefined : '本地视频实时预览'} onError={() => setError('本地视频加载失败')}/>;
+    return <video ref={video} className={`preview local-video${background ? ' background-renderer' : ''}`} style={{ objectFit: background ? 'cover' : fit }} src={source} controls={!background && videoControls} autoPlay={background && !paused && !document.hidden} muted={!audioEnabled || document.hidden} loop={background && backgroundLoop} playsInline onEnded={onEnded} preload={background ? 'auto' : 'none'} aria-label={background ? undefined : '本地视频实时预览'} onError={() => setError('本地视频加载失败')}/>;
   }
   return <iframe ref={frame} className={`live-preview live-preview-frame${background ? ' background-renderer' : ''}`} src="/preview.html" sandbox={background ? 'allow-scripts allow-same-origin' : 'allow-scripts allow-same-origin allow-pointer-lock'} aria-label={background ? undefined : 'WebWallGL 实时预览'} tabIndex={background ? -1 : undefined} onLoad={() => { postDescriptor(); postPaused(); postAudio(); postFit(); postAutoQuality(); }}/>;
 }
