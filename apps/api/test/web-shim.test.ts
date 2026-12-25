@@ -4,13 +4,31 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { wallpaperDirectory } from '@wallpaper-manager/wallpaper-files';
 import { WallpapersController } from '../src/wallpapers/wallpapers.controller';
-import { extractWebShim, injectWebShim, readWebShim } from '../src/wallpapers/web-shim';
+import { extractWebShim, extractWebShimFromPackage, injectWebShim, readWebShim, webwallglVersion } from '../src/wallpapers/web-shim';
 
 describe('Web wallpaper shim', () => {
   it('extracts and cooks the pinned WebWallGL shim bundle', async () => {
     expect(extractWebShim('const shimSource = `window.__we = "line\\n";`;')).toBe('window.__we = "line\n";');
     expect(extractWebShim('const shimSource = `window.__we = "${value}";`;')).toBe('');
-    expect(await readWebShim()).toContain('wallpaperPropertyListener');
+    const shim = await readWebShim();
+    expect(shim).toContain('wallpaperPropertyListener');
+    expect(shim.length).toBeGreaterThan(10000);
+    expect(webwallglVersion()).toBe('3.5.0');
+  });
+
+  it('locates the shim in hashed chunk files when the entry is a re-export shell', async () => {
+    const dir = await fs.mkdtemp(path.join(tmpdir(), 'wm-web-shim-pkg-'));
+    try {
+      await fs.mkdir(path.join(dir, 'chunks'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ version: '9.9.9', module: './webwallgl.mjs' }));
+      await fs.writeFile(path.join(dir, 'webwallgl.mjs'), 'export { m as mount } from "./chunks/index-abc123.mjs";');
+      await fs.writeFile(path.join(dir, 'chunks', 'a-other-xyz.mjs'), 'export const other = 1;');
+      await fs.writeFile(path.join(dir, 'chunks', 'index-abc123.mjs'), 'const shimSource = `window.wallpaperPropertyListener = true;`; export const m = 1;');
+      const shim = await extractWebShimFromPackage(dir);
+      expect(shim).toBe('window.wallpaperPropertyListener = true;');
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('injects the site root and shim before author scripts only once', () => {

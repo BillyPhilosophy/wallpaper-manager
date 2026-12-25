@@ -20,11 +20,43 @@ export function extractWebShim(bundle: string): string {
   return match && !/(^|[^\\])\$\{/.test(match[1]) ? cookTemplateLiteral(match[1]) : '';
 }
 
+export async function extractWebShimFromPackage(packageDir: string): Promise<string> {
+  const manifest = JSON.parse(await fs.readFile(path.join(packageDir, 'package.json'), 'utf8')) as { module?: string };
+  const entryName = path.basename(manifest.module || 'webwallgl.mjs');
+  const entryShim = extractWebShim(await fs.readFile(path.join(packageDir, entryName), 'utf8'));
+  if (entryShim) return entryShim;
+
+  const chunksDir = path.join(packageDir, 'chunks');
+  const chunkNames = (await fs.readdir(chunksDir).catch(() => [] as string[]))
+    .filter((name) => name.endsWith('.mjs'))
+    .sort((a, b) => Number(b.startsWith('index-')) - Number(a.startsWith('index-')) || a.localeCompare(b));
+  const candidates = chunkNames.map((name) => path.join(chunksDir, name));
+
+  const rootNames = (await fs.readdir(packageDir).catch(() => [] as string[]))
+    .filter((name) => name.endsWith('.mjs') && name !== entryName);
+  for (const name of rootNames) candidates.push(path.join(packageDir, name));
+
+  for (const file of candidates) {
+    const shim = extractWebShim(await fs.readFile(file, 'utf8'));
+    if (shim) return shim;
+  }
+  return '';
+}
+
+export function webwallglVersion(): string {
+  const manifest = nodeRequire('webwallgl/package.json') as { version?: string };
+  return manifest.version || 'unknown';
+}
+
 export async function readWebShim(): Promise<string> {
   if (cachedShim) return cachedShim;
-  const packageJson = nodeRequire.resolve('webwallgl/package.json');
-  const shim = extractWebShim(await fs.readFile(path.join(path.dirname(packageJson), 'webwallgl.mjs'), 'utf8'));
-  if (shim) cachedShim = shim;
+  const packageDir = path.dirname(nodeRequire.resolve('webwallgl/package.json'));
+  const shim = await extractWebShimFromPackage(packageDir);
+  if (!shim) {
+    console.warn(`[web-shim] 未能从 webwallgl 包提取 shimSource（${packageDir}），网页壁纸 shim 注入将跳过`);
+    return '';
+  }
+  cachedShim = shim;
   return shim;
 }
 

@@ -23,7 +23,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "undici": "^8.14.1",
-    "webwallgl": "3.0.2"
+    "webwallgl": "3.5.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.16",

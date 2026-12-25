@@ -72,7 +72,7 @@ export default function App() {
           <Link className={location.pathname === '/library' && activeGroup === null ? 'is-selected' : ''} to="/library"><i className="sidebar-all-dot"/><span>全部壁纸</span></Link>
           {(groups.data?.items || []).map((group) => <Link key={group.id} className={location.pathname === '/library' && activeGroup === group.id ? 'is-selected' : ''} to={`/library?group=${group.id}`}><i style={{ background: group.color }}/><span>{group.name}</span><small>{group.itemCount}</small></Link>)}
         </div>
-        <div className="sidebar-foot"><span className="online-dot"/>本地共享壁纸库<small>WebWallGL 3.0.2</small></div>
+        <div className="sidebar-foot"><span className="online-dot"/>本地共享壁纸库<small>WebWallGL 3.5.0</small></div>
       </aside>
       <header className="mobile-header">
         <Brand className="mobile-brand"/>

@@ -8,6 +8,7 @@ describe('system capabilities', () => {
     vi.stubGlobal('fetch', fetchMock);
     const controller = new SystemController({ db: { steamAuthState: { findUnique: vi.fn().mockResolvedValue(null) } } } as any);
     expect((await controller.capabilities()).workerReady).toBe(true);
+    expect((await controller.capabilities()).webwallglVersion).toBe('3.5.0');
     expect(fetchMock).toHaveBeenCalledWith('http://worker:9780/health', expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 
