@@ -18,6 +18,7 @@ IMAGE_TAG=latest
 AUTH_TOTP_SECRET=
 AUTH_SESSION_SECRET=
 AUTH_SESSION_TTL_SECONDS=43200
+AUTH_SESSION_REMEMBER_TTL_SECONDS=7776000
 WEB_BIND_ADDRESS=127.0.0.1
 WALLPAPER_DATA_ROOT=/srv/wallpaper-manager
 # STEAM_DATA_ROOT=/mnt/data/data/steam-data
@@ -79,7 +80,7 @@ docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml ps
 ```
 
-浏览器打开 `https://paper.twilightknight.space`，应自动跳到 `/login`。输入当前 6 位验证码后进入原网站；在“设置 → 网站访问”中可主动退出。默认会话有效期为 12 小时，可通过 `AUTH_SESSION_TTL_SECONDS` 调整。
+浏览器打开 `https://paper.twilightknight.space`，应自动跳到 `/login`。输入当前 6 位验证码后进入原网站；在“设置 → 网站访问”中可主动退出。登录页默认勾选“记住此设备”，会话有效期为 90 天（可通过 `AUTH_SESSION_REMEMBER_TTL_SECONDS` 调整）；取消勾选则会话在关闭浏览器时失效，最长 12 小时（可通过 `AUTH_SESSION_TTL_SECONDS` 调整）。
 
 确认新登录可用后，在宿主机 OpenResty 的网站配置中删除 `auth_basic` 和 `auth_basic_user_file`，继续反向代理到 `127.0.0.1:8083`，然后重新加载 OpenResty。不要在测试新鉴权前关闭旧认证。Web 容器默认仅绑定 `127.0.0.1:8083`，防止外部直接访问容器绕过认证。使用 host 网络的 OpenResty（包括部分 1Panel 安装方式）可直接代理到 `http://127.0.0.1:8083`；若 OpenResty 运行在其他主机或独立容器网络中，应通过受保护的内部网络连接，不要把 `WEB_BIND_ADDRESS` 改为 `0.0.0.0` 后直接暴露公网。
 

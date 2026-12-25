@@ -15,10 +15,14 @@ export class AuthController {
   }
 
   @Post('login')
-  async login(@Body() body: { code?: unknown }, @Res() response: Response): Promise<void> {
-    const token = await this.auth.login(typeof body?.code === 'string' ? body.code.trim() : '');
+  async login(@Body() body: { code?: unknown; remember?: unknown }, @Res() response: Response): Promise<void> {
+    const remember = body?.remember === true;
+    const token = await this.auth.login(typeof body?.code === 'string' ? body.code.trim() : '', remember);
     response.setHeader('Cache-Control', 'no-store');
-    if (token) response.setHeader('Set-Cookie', sessionCookie(token, this.auth.sessionTtlSeconds));
+    if (token) {
+      const ttlSeconds = remember ? this.auth.sessionRememberTtlSeconds : this.auth.sessionTtlSeconds;
+      response.setHeader('Set-Cookie', sessionCookie(token, ttlSeconds, remember));
+    }
     response.status(200).json({ ok: true });
   }
 

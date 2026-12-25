@@ -12,6 +12,12 @@ describe('API authentication environment', () => {
     const env = parseApiEnv({ AUTH_TOTP_SECRET: 'JBSWY3DPEHPK3PXP', AUTH_SESSION_SECRET: 'test-session-secret-with-at-least-32-characters' });
     expect(env.AUTH_TOTP_SECRET).toBe('JBSWY3DPEHPK3PXP');
     expect(env.AUTH_SESSION_TTL_SECONDS).toBe(43200);
+    expect(env.AUTH_SESSION_REMEMBER_TTL_SECONDS).toBe(7776000);
+  });
+
+  it('allows remember-device TTL up to one year and rejects longer values', () => {
+    expect(parseApiEnv({ AUTH_SESSION_REMEMBER_TTL_SECONDS: '31536000' }).AUTH_SESSION_REMEMBER_TTL_SECONDS).toBe(31536000);
+    expect(() => parseApiEnv({ AUTH_SESSION_REMEMBER_TTL_SECONDS: '31536001' })).toThrow();
   });
 
   it('still rejects malformed nonempty secrets', () => {

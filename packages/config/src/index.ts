@@ -17,6 +17,7 @@ export const apiEnvSchema = z.object({
   AUTH_TOTP_SECRET: z.preprocess((value) => value === '' ? undefined : value, z.string().regex(/^[A-Z2-7]+=*$/).min(16).optional()),
   AUTH_SESSION_SECRET: z.preprocess((value) => value === '' ? undefined : value, z.string().min(32).optional()),
   AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(604800).default(43200),
+  AUTH_SESSION_REMEMBER_TTL_SECONDS: z.coerce.number().int().min(300).max(31536000).default(7776000),
 });
 export const workerEnvSchema = z.object({
   ...base,
