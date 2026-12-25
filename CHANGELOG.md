@@ -2,6 +2,21 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)，发布记录由 release-please 根据 Conventional Commits 自动维护。
 
+## [1.5.0](https://github.com/BillyPhilosophy/wallpaper-manager/compare/v1.4.0...v1.5.0) (2026-12-25)
+
+
+### 新增
+
+* **auth:** 支持登录记住设备延长会话有效期 ([4b73fed](https://github.com/BillyPhilosophy/wallpaper-manager/commit/4b73fedffb45731d78b368db4535e6a49987fff2))
+* **web:** 我的壁纸卡片展示文件大小 ([4d91a85](https://github.com/BillyPhilosophy/wallpaper-manager/commit/4d91a85628f5f8529c8889912092cfac7e1c5f20))
+* **web:** 重构界面并加入机能档案室皮肤 ([3816934](https://github.com/BillyPhilosophy/wallpaper-manager/commit/381693461af27c77a99fdf53d060dddcd56b8257))
+* **web:** 重构界面并加入机能档案室皮肤 ([b490b08](https://github.com/BillyPhilosophy/wallpaper-manager/commit/b490b08998b4d816c3f79bb373aaffb8f6ae4810))
+
+
+### 修复
+
+* **web:** 修复 iOS 输入框聚焦放大与横向滚动 ([05f2af4](https://github.com/BillyPhilosophy/wallpaper-manager/commit/05f2af4309968efce6a38f7d4bf0f97040cefb24))
+
 ## [1.4.0](https://github.com/BillyPhilosophy/wallpaper-manager/compare/v1.3.0...v1.4.0) (2026-12-17)
 
 
