@@ -4,9 +4,9 @@
 @font-face { font-family: "Barlow Condensed"; src: url("/fonts/barlow-condensed-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 
 * { box-sizing: border-box; }
-html { min-width: 320px; background: var(--bg-canvas); color-scheme: dark; }
+html { min-width: 320px; overflow-x: clip; touch-action: manipulation; background: var(--bg-canvas); color-scheme: dark; }
 html[data-theme="light"] { color-scheme: light; }
-body { margin: 0; min-width: 320px; min-height: 100vh; overflow-x: hidden; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-synthesis: none; }
+body { margin: 0; min-width: 320px; min-height: 100vh; overflow-x: clip; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-synthesis: none; }
 #root { min-height: 100vh; }
 a { color: inherit; text-decoration: none; }
 button, input, select { font: inherit; }
@@ -488,7 +488,6 @@ pre { max-height: 280px; margin: 10px 0 0; overflow: auto; padding: 12px; border
   .toolbar-panel { margin-bottom: 12px; padding: 10px; border-radius: var(--r-media); }
   .toolbar-primary { gap: 8px; margin-bottom: 8px; }
   .search-bar { width: 100%; }
-  .search-bar input { font-size: 13px; }
   .search-submit { width: 40px; padding: 0; }
   .search-submit span { display: none; }
   .density-control button { padding: 4px 7px; }
@@ -793,4 +792,16 @@ pre { max-height: 280px; margin: 10px 0 0; overflow: auto; padding: 12px; border
 }
 @media (prefers-reduced-transparency: reduce) {
   .cut-panel::after { background: var(--bg-surface-1); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+
+button, a, label, [role="button"] { touch-action: manipulation; }
+.filter-options { max-width: calc(100vw - 20px); }
+
+@media (hover: none), (pointer: coarse), (max-width: 700px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  .bulk-group-bar select {
+    font-size: 16px;
+    line-height: 1.3;
+  }
 }
