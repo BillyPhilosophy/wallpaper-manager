@@ -5,6 +5,6 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": { "build": "tsc -p tsconfig.json" },
-  "dependencies": { "undici": "^8.12.4" },
-  "devDependencies": { "@types/node": "^22.18.0", "typescript": "^5.9.3" }
+  "dependencies": { "undici": "^8.14.1" },
+  "devDependencies": { "@types/node": "^22.20.8", "typescript": "^5.9.3" }
 }

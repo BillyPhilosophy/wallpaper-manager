@@ -8,29 +8,29 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@nestjs/common": "^11.1.9",
-    "@nestjs/core": "^11.1.9",
-    "@nestjs/platform-express": "^11.1.9",
+    "@nestjs/common": "^11.2.15",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
     "@wallpaper-manager/config": "workspace:*",
     "@wallpaper-manager/contracts": "workspace:*",
     "@wallpaper-manager/database": "workspace:*",
     "@wallpaper-manager/steam-network": "workspace:*",
     "@wallpaper-manager/wallpaper-files": "workspace:*",
-    "bullmq": "^5.65.1",
+    "bullmq": "^5.81.6",
     "express": "^5.2.1",
     "ioredis": "^5.9.2",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "undici": "^8.12.4",
+    "undici": "^8.14.1",
     "webwallgl": "3.0.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.16",
-    "@types/express": "^5.0.5",
+    "@types/express": "^5.0.6",
     "@types/qrcode": "^1.5.6",
-    "@types/supertest": "^6.0.3",
-    "supertest": "^7.2.2",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
     "typescript": "^5.9.3"
   }
 }
