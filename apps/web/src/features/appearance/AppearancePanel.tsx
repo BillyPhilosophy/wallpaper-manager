@@ -46,13 +46,22 @@ export function AppearancePanel() {
         : !capability.webgl ? '当前浏览器没有可用的 WebGL 2，已回退到静态磨玻璃。'
           : capability.htmlInCanvas ? 'HTML-in-Canvas 已就绪：真实 DOM 折射，链接、表单与文本交互保持可用。'
             : '兼容模式：液态与火焰使用 GPU 叠加；完整折射和 Shatter 需要桌面版 Chrome 157+。';
-  return <article className="settings-card appearance-card">
-    <h2>外观与背景</h2>
-    <p>让导航和控件浮在壁纸上。动态背景仅使用已下载内容，并在后台标签页自动暂停。</p>
-    <div className="appearance-section">
-      <span className="setting-label">主题</span>
-      <div className="segmented-control" aria-label="主题模式">
-        {themeOptions.map((option) => <button type="button" key={option.value} className={settings.theme === option.value ? 'is-selected' : ''} aria-pressed={settings.theme === option.value} onClick={() => update({ theme: option.value })}><Icon name={option.icon} size={16}/>{option.label}</button>)}
+  const previewWallpaper = wallpapers.data?.items.find((wallpaper) => wallpaper.workshopId === settings.backgroundId);
+  const modeLabel = backgroundOptions.find((option) => option.value === settings.backgroundMode)?.label || '关闭';
+  return <article className="settings-card appearance-card cut-panel">
+    <div className="card-title-row"><div><h2>外观与背景</h2><p>让导航和控件浮在壁纸上。动态背景仅使用已下载内容，并在后台标签页自动暂停。</p></div></div>
+    <div className="appearance-top">
+      <div className="appearance-quick">
+        <div className="appearance-section"><span className="setting-label">主题</span><div className="segmented-control" aria-label="主题模式">{themeOptions.map((option) => <button type="button" key={option.value} className={settings.theme === option.value ? 'is-selected' : ''} aria-pressed={settings.theme === option.value} onClick={() => update({ theme: option.value })}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div></div>
+        <div className="appearance-section"><span className="setting-label">背景模式</span><div className="segmented-control" aria-label="背景模式">{backgroundOptions.map((option) => <button type="button" key={option.value} className={settings.backgroundMode === option.value ? 'is-selected' : ''} aria-pressed={settings.backgroundMode === option.value} disabled={option.value !== 'off' && !settings.backgroundId} onClick={() => update({ backgroundMode: option.value })}>{option.label}</button>)}</div></div>
+      </div>
+      <div className="appearance-preview" aria-label="外观预览">
+        <div className="appearance-preview-stage">
+          {previewWallpaper?.officialPreviewUrl && <img src={previewWallpaper.officialPreviewUrl} alt="" crossOrigin="anonymous"/>}
+          <span className="appearance-preview-dim" style={{ opacity: settings.backgroundMode === 'off' ? 0 : settings.dimming / 100 }}/>
+          <div className="appearance-preview-ui"><div className="preview-mini-sidebar"><span className="mini-brand">Wallpaper <em>Atelier</em></span><i/><i className="active"/><i/></div><div className="preview-mini-main"><span className="preview-mini-toolbar"/><div className="preview-mini-grid"><i/><i/><i/><i/></div></div></div>
+        </div>
+        <div className="appearance-preview-caption"><strong>界面预览</strong><span>{settings.theme === 'light' ? '浅色' : settings.theme === 'dark' ? '深色' : '跟随系统'} · {modeLabel} · 压暗 {settings.dimming}%</span></div>
       </div>
     </div>
     <div className="appearance-section canvas-effects-settings">
@@ -64,12 +73,6 @@ export function AppearancePanel() {
       <label className="dimming-control effect-intensity-control"><span>效果强度 <strong>{settings.effectIntensity}%</strong></span><input aria-label="效果强度" type="range" min="20" max="100" step="10" value={settings.effectIntensity} disabled={!capability.enabled || (settings.canvasEffect === 'off' && !settings.liquidTrail)} onChange={(event) => update({ effectIntensity: Number(event.target.value) })}/></label>
       <p className={`canvas-effect-status${capability.enabled && capability.htmlInCanvas ? ' is-native' : ''}`} role="status">{compatibility}</p>
       <p className="canvas-effect-note">主效果互斥，避免重复捕获 DOM。实时预览页不应用特效；后台标签页自动暂停渲染。</p>
-    </div>
-    <div className="appearance-section">
-      <span className="setting-label">背景模式</span>
-      <div className="segmented-control" aria-label="背景模式">
-        {backgroundOptions.map((option) => <button type="button" key={option.value} className={settings.backgroundMode === option.value ? 'is-selected' : ''} aria-pressed={settings.backgroundMode === option.value} disabled={option.value !== 'off' && !settings.backgroundId} onClick={() => update({ backgroundMode: option.value })}>{option.label}</button>)}
-      </div>
     </div>
     <div className="appearance-section">
       <span className="setting-label">背景壁纸</span>

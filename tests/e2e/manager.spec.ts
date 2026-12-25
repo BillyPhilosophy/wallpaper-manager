@@ -9,7 +9,7 @@ test('search, enqueue and download-center journey', async ({ page }) => {
   await page.route('**/api/wallpapers/123/download', (route) => route.fulfill({ json: { job: { id: crypto.randomUUID(), workshopId: '123', status: 'queued', attempt: 1 } } }));
   await page.route('**/api/downloads?**', (route) => route.fulfill({ json: { items: [{ id: '6f67e62b-8a27-4d2b-a77f-e42c67538e45', workshopId: '123', status: 'queued', attempt: 1, errorCode: null, errorMessage: null, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null }], page: 1, pageSize: 50, total: 1 } }));
   await page.goto('/'); await expect(page.getByRole('heading', { name: '发现下一张壁纸' })).toBeVisible(); await expect(page.getByText('Aurora Landscape')).toBeVisible(); await page.getByRole('button', { name: '下载', exact: true }).click();
-  await page.getByRole('link', { name: '下载中心' }).click(); await expect(page.getByText('等待 Worker 领取')).toBeVisible(); await expect(page.getByRole('button', { name: '取消' })).toBeVisible();
+  await page.getByRole('link', { name: '下载中心' }).click(); await expect(page.getByText('等待下载队列')).toBeVisible(); await expect(page.getByRole('button', { name: '取消' })).toBeVisible();
 });
 test('QR login is the default Steam sign-in action', async ({ page }) => {
   let started = false;
@@ -36,7 +36,7 @@ test('content filtering defaults on and can be disabled in settings', async ({ p
   await page.goto('/');
   await expect.poll(() => requests.length).toBe(1);
   expect(new URL(requests[0]).searchParams.get('rating')).toBe('everyone,pg13');
-  await page.getByRole('link', { name: 'Steam 设置', exact: true }).click();
+  await page.getByRole('link', { name: '设置', exact: true }).click();
   const toggle = page.getByRole('switch', { name: '过滤成人和未分级内容' });
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
@@ -340,7 +340,7 @@ test('search restores selected ratings after detail navigation when content filt
   await page.getByRole('button', { name: '完成', exact: true }).click();
   await expect.poll(() => new URL(requests.at(-1)!).searchParams.get('rating')).toBe('pg13');
   await page.locator('.wallpaper-card a').first().click();
-  await page.getByRole('link', { name: '← 返回壁纸库' }).click();
+  await page.getByRole('link', { name: '← 返回工坊搜索' }).click();
   await expect(page.getByLabel('搜索工坊')).toHaveValue('Aurora');
   await expect(page.locator('.wallpaper-card')).toBeVisible();
   await page.locator('.filter-menu').filter({ hasText: '内容分级' }).locator('.menu-trigger').click();

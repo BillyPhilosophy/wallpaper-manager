@@ -83,7 +83,7 @@ test('mobile and reduced-motion preferences retain usable static DOM', async ({ 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('[data-canvas-effect]')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Steam 设置', exact: true }).click();
+  await page.getByRole('link', { name: '设置', exact: true }).click();
   await expect(page.getByRole('button', { name: /Glass 折射玻璃透镜/ })).toBeDisabled();
   await expect(page.getByRole('status')).toContainText('减弱动态效果');
 });

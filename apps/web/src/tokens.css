@@ -1,0 +1,103 @@
+:root {
+  /* 中性灰阶：刻意不带蓝，保证壁纸色彩不被画框污染 */
+  --bg-canvas: #0D0E10;
+  --bg-surface-1: #151619;
+  --bg-surface-2: #1D1F23;
+  --bg-elevated: #23252A;
+
+  /* 玻璃浮层：只要开动态壁纸背景就自动用这一组，不透明度保证任何壁纸都读得清 */
+  --glass-bg: rgba(19, 20, 23, 0.78);
+  --glass-bg-strong: rgba(16, 17, 20, 0.90);
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-blur-cut: blur(18px) saturate(140%);
+
+  /* 文字四级 */
+  --text-primary: #F2F2EF;
+  --text-secondary: #A9A9A2;
+  --text-tertiary: #85857F;
+  --text-disabled: #63635E;
+
+  /* 唯一品牌强调色：显影琥珀金 + 语义色 */
+  --accent: #E8A33D;
+  --accent-hover: #F2B453;
+  --accent-ink: #1A1305;
+  --accent-soft: rgba(232, 163, 61, 0.14);
+  --accent-text: #E8A33D;
+  --accent-focus: rgba(232, 163, 61, 0.32);
+
+  --danger: #E5645C;
+  --danger-soft: rgba(229, 100, 92, 0.14);
+  --success: #52B788;
+  --success-soft: rgba(82, 183, 136, 0.14);
+
+  /* 1px 发丝边框 */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* 机能档案室圆角：面板/按钮/输入框 0~2px */
+  --r-media: 2px;
+  --r-panel: 2px;
+  --r-pill: 999px;
+
+  /* 切角几何尺寸 */
+  --cut-lg: 14px;
+  --cut-md: 12px;
+  --cut-card: 10px;
+  --cut-sm: 5px;
+  --cut-btn: 7px;
+  --cut-tag: 6px;
+
+  /* 动效 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms;
+  --t-base: 240ms;
+  --t-reduced: 1ms;
+  --t-shimmer: 1600ms;
+
+  /* 项目补充：媒体遮罩、阴影与固定壳层尺寸 */
+  --overlay-bg: rgba(12, 12, 14, 0.55);
+  --overlay-bg-strong: rgba(12, 12, 14, 0.78);
+  --backdrop-bg: rgba(8, 9, 11, 0.72);
+  --scrim-rgb: 13, 14, 16;
+  --on-media: #FFFFFF;
+  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.22);
+  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.42);
+  --sidebar-width: 232px;
+  --mobile-header-height: 56px;
+  --mobile-tab-height: 68px;
+  --font-sans: "DM Sans", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-condensed: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+html[data-theme="light"] {
+  --bg-canvas: #F2F1ED;
+  --bg-surface-1: #FAF9F6;
+  --bg-surface-2: #ECEBE5;
+  --bg-elevated: #FFFFFF;
+  --glass-bg: rgba(250, 249, 246, 0.86);
+  --glass-bg-strong: rgba(250, 249, 246, 0.95);
+  --text-primary: #1B1C1E;
+  --text-secondary: #4E4F4A;
+  --text-tertiary: #666761;
+  --text-disabled: #8C8D86;
+  --accent: #D4932B;
+  --accent-hover: #C3821D;
+  --accent-ink: #1A1305;
+  --accent-soft: rgba(212, 147, 43, 0.16);
+  --accent-text: #925D0B;
+  --accent-focus: rgba(200, 130, 30, 0.26);
+  --danger: #C53D35;
+  --danger-soft: rgba(197, 61, 53, 0.11);
+  --success: #247A52;
+  --success-soft: rgba(36, 122, 82, 0.12);
+  --border-subtle: rgba(24, 24, 20, 0.1);
+  --border-strong: rgba(24, 24, 20, 0.2);
+  --scrim-rgb: 242, 241, 237;
+  --shadow-panel: 0 10px 26px rgba(30, 28, 22, 0.08);
+  --shadow-float: 0 20px 44px rgba(30, 28, 22, 0.18);
+}
+
+@media (max-width: 700px) {
+  :root { --cut-card: 8px; }
+}

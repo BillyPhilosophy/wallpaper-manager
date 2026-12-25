@@ -72,7 +72,8 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
     document.documentElement.style.colorScheme = resolvedTheme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme === 'dark' ? '#090c12' : '#e8edf5');
+    const canvasColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();
+    if (canvasColor) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvasColor);
     localStorage.setItem(storageKey, JSON.stringify(settings));
   }, [settings, resolvedTheme]);
 

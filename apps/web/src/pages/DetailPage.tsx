@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PreviewDescriptor, Wallpaper, WorkshopItem } from '@wallpaper-manager/contracts';
 import { api, formatSize, post, statusLabel, typeLabel } from '../api';
 import { useRemote } from '../hooks';
@@ -9,9 +9,12 @@ import { LivePreview, type PreviewQualityState } from '../features/live-preview/
 import { useAppearance } from '../features/appearance/AppearanceContext';
 import { Icon } from '../components/Icon';
 import { WorkshopStats } from '../components/WorkshopStats';
+import { readDetailSequence, type DetailSequence } from '../features/detail/navigation';
 
 export function DetailPage() {
   const { workshopId = '' } = useParams();
+  const navigate = useNavigate();
+  const [sequence, setSequence] = useState<DetailSequence>(readDetailSequence);
   const [live, setLive] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const controlsTimer = useRef<number | null>(null);
@@ -23,18 +26,27 @@ export function DetailPage() {
   const [volume, setVolume] = useState(1);
   const [fit, setFit] = useState<'contain' | 'cover'>('contain');
   const [quality, setQuality] = useState<PreviewQualityState | null>(null);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const { settings, update: updateAppearance } = useAppearance();
   const remote = useRemote<WorkshopItem>(() => api(`/workshop/items/${workshopId}`), [workshopId]);
   const local = useRemote<Wallpaper>(() => api(`/wallpapers/${workshopId}`), [workshopId]);
   const descriptor = useRemote<PreviewDescriptor>(() => api(`/wallpapers/${workshopId}/preview-descriptor`), [workshopId, local.data?.status]);
-  const item = remote.data;
-  const wallpaper = local.data;
+  const item = remote.data?.workshopId === workshopId ? remote.data : null;
+  const wallpaper = local.data?.workshopId === workshopId ? local.data : null;
   const downloaded = wallpaper?.status === 'downloaded';
   const title = wallpaper?.title || item?.title || workshopId;
   const metadata = (item?.metadataJson || wallpaper?.metadataJson) as Record<string, unknown> | undefined;
   const creator = metadata?.creator;
   const authorId = (typeof creator === 'string' || typeof creator === 'number') && /^\d+$/.test(String(creator)) ? String(creator) : '';
   const expanded = fullscreen || immersive;
+  const description = wallpaper?.description || item?.description || '';
+  const descriptionLong = description.length > 120 || description.split('\n').length > 5;
+  const sequenceIndex = sequence.ids.indexOf(workshopId);
+  const hasSequence = sequenceIndex >= 0;
+  const previousId = hasSequence && sequenceIndex > 0 ? sequence.ids[sequenceIndex - 1] : null;
+  const nextId = hasSequence && sequenceIndex < sequence.ids.length - 1 ? sequence.ids[sequenceIndex + 1] : null;
+  const backTo = hasSequence ? sequence.origin : '/library';
+  const backLabel = hasSequence ? sequence.label : '返回我的壁纸';
 
   useEffect(() => {
     const changed = () => {
@@ -49,6 +61,22 @@ export function DetailPage() {
     document.addEventListener('keydown', keyboard);
     return () => { document.removeEventListener('fullscreenchange', changed); document.removeEventListener('keydown', keyboard); };
   }, []);
+  useEffect(() => {
+    setSequence(readDetailSequence());
+    setLive(false); setPaused(false); setImmersive(false); setLandscape(false);
+    setDescriptionExpanded(false); setControlsVisible(true); setQuality(null);
+  }, [workshopId]);
+  useEffect(() => {
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || expanded) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
+      if (event.key === 'ArrowLeft' && previousId) { event.preventDefault(); navigate(`/wallpaper/${previousId}`); }
+      if (event.key === 'ArrowRight' && nextId) { event.preventDefault(); navigate(`/wallpaper/${nextId}`); }
+    };
+    document.addEventListener('keydown', keyboard);
+    return () => document.removeEventListener('keydown', keyboard);
+  }, [previousId, nextId, navigate, expanded]);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('wm-preview-active', { detail: live && downloaded }));
     return () => { window.dispatchEvent(new CustomEvent('wm-preview-active', { detail: false })); };
@@ -97,9 +125,17 @@ export function DetailPage() {
   };
   const download = async () => { await post(`/wallpapers/${workshopId}/download`); local.reload(); descriptor.reload(); };
   const setBackground = () => updateAppearance({ backgroundId: workshopId, backgroundMode: wallpaper?.type === 'image' ? 'static' : 'dynamic' });
+  const backgroundTip = '设为网页背景只会改变本网站的页面背景，不会修改电脑桌面壁纸。';
 
-  return <section>
-    <Link className="back-link" to="..">← 返回壁纸库</Link>
+  return <section className="detail-page">
+    <div className="detail-topbar">
+      <Link className="back-link" to={backTo}>← {backLabel}</Link>
+      <div className="detail-pager" aria-label="相邻壁纸导航">
+        <button type="button" className="secondary" disabled={!previousId} onClick={() => previousId && navigate(`/wallpaper/${previousId}`)}>上一张</button>
+        <button type="button" className="secondary" disabled={!nextId} onClick={() => nextId && navigate(`/wallpaper/${nextId}`)}>下一张</button>
+        <span className="pager-hint">使用 ← / → 切换</span>
+      </div>
+    </div>
     <div className="detail-layout">
       <div className={`detail-preview${immersive ? ' preview-immersive' : ''}${landscape ? ' preview-landscape' : ''}`} ref={previewRef} onPointerMove={showControls} onPointerDown={showControls} onFocusCapture={showControls}>
         {live && descriptor.data && downloaded ? <LivePreview descriptor={descriptor.data} paused={paused} audioEnabled={settings.audioEnabled} volume={volume} fit={fit} videoControls={!expanded} autoQuality={settings.autoQuality} onQualityChange={setQuality} cacheVersion={wallpaper?.updatedAt || ''}/> : <OfficialPreview url={wallpaper?.officialPreviewUrl || item?.officialPreviewUrl || null} title={title}/>}
@@ -119,19 +155,21 @@ export function DetailPage() {
           {!controlsVisible && <button type="button" className="preview-controls-toggle" onClick={showControls}>预览操作</button>}
         </>}
       </div>
-      <div className="detail-copy">
-        <p className="eyebrow">WORKSHOP {workshopId}</p>
+      <div className="detail-copy cut-panel">
+        <div className="detail-meta"><span>{typeLabel[wallpaper?.type || item?.type || 'unknown']}</span><span className={`detail-status status-${wallpaper?.status || item?.localStatus || 'not_downloaded'}`}>{statusLabel[wallpaper?.status || item?.localStatus || 'not_downloaded']}</span><span>ID {workshopId}</span></div>
         <h1>{title}</h1>
-        <div className="badges"><span>{typeLabel[wallpaper?.type || item?.type || 'unknown']}</span><span>{statusLabel[wallpaper?.status || item?.localStatus || 'not_downloaded']}</span></div>
         <WorkshopStats metadata={item?.metadataJson || wallpaper?.metadataJson}/>
-        <p className="description">{wallpaper?.description || item?.description || '暂无描述'}</p>
+        <div className="description-block">
+          <p className={`description${descriptionExpanded ? ' is-expanded' : ''}`}>{description || '暂无描述'}</p>
+          {descriptionLong && <button type="button" className="text-button description-toggle" aria-expanded={descriptionExpanded} onClick={() => setDescriptionExpanded((value) => !value)}>{descriptionExpanded ? '收起' : '展开全文'}</button>}
+        </div>
         <div className="detail-actions">
-          {downloaded ? <button onClick={toggleLive}>{live ? '查看官方预览' : '启动实时预览'}</button> : <button onClick={() => void download()}>下载到壁纸库</button>}
-          {downloaded && <button className="secondary set-background" onClick={setBackground}><Icon name="image" size={17}/>设为背景</button>}
+          {downloaded ? <button className="btn-cut" onClick={toggleLive}>{live ? '查看官方预览' : '启动实时预览'}</button> : <button className="btn-cut" onClick={() => void download()}>下载到壁纸库</button>}
+          {downloaded && <button className="secondary set-background has-tooltip" aria-label="设为网页背景" data-tooltip={backgroundTip} title={backgroundTip} onClick={setBackground}><Icon name="image" size={17}/>设为网页背景</button>}
           <FavoriteButton item={favoriteItem} onChange={() => { remote.reload(); local.reload(); }}/>
           {authorId && <Link className="button-link secondary detail-author-link" to={`/author/${authorId}`}><Icon name="user" size={17}/>作者主页</Link>}
         </div>
-        <p className="muted">{downloaded && wallpaper?.fileSizeBytes ? `本地大小 ${formatSize(wallpaper.fileSizeBytes)}` : `预估大小 ${formatSize(metadata?.file_size) || '未知'}`}</p>
+        <p className="muted detail-file-info">{downloaded && wallpaper?.fileSizeBytes ? `本地大小 ${formatSize(wallpaper.fileSizeBytes)}` : `预估大小 ${formatSize(metadata?.file_size) || '未知'}`}{downloaded && <span> · “设为网页背景”不影响系统桌面</span>}</p>
         <details><summary>完整官方元数据</summary><pre>{JSON.stringify(wallpaper?.metadataJson || item?.metadataJson, null, 2)}</pre></details>
       </div>
     </div>

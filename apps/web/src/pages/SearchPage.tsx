@@ -6,8 +6,12 @@ import { MultiSelectFilter } from '../components/MultiSelectFilter';
 import { WallpaperCard } from '../components/WallpaperCard';
 import { SortMenu } from '../components/SortMenu';
 import { Icon } from '../components/Icon';
+import { Pagination } from '../components/Pagination';
+import { DensityControl, useGridDensity } from '../components/GridDensity';
 import { cachedSearch, invalidateSearch, ratingOptions, saveSearchSession, searchKey, searchSession, sortOptions, typeOptions, type SearchRating, type SearchSort, type SearchType } from '../features/search/session';
 import { contentFilterEnabled } from '../features/content-filter';
+import { rememberDetailSequence } from '../features/detail/navigation';
+import { SkeletonGrid } from '../components/SkeletonGrid';
 
 export function SearchPage() {
   const contentFilter = contentFilterEnabled();
@@ -20,8 +24,7 @@ export function SearchPage() {
   const [ratings, setRatings] = useState<SearchRating[]>(initialRatings);
   const [sort, setSort] = useState<SearchSort>(searchSession.sort);
   const [busy, setBusy] = useState('');
-  const [pageInput, setPageInput] = useState(String(page));
-  const [pageError, setPageError] = useState('');
+  const [density, setDensity] = useGridDensity();
   const key = searchKey(query, page, types, ratings, sort);
   const [requestKey, setRequestKey] = useState(key);
   useEffect(() => {
@@ -37,21 +40,38 @@ export function SearchPage() {
     return cachedSearch(requestKey, () => api(`/workshop/search?${params}`));
   }, [requestKey]);
   const maxPage = Math.max(1, Math.ceil((data?.total || 0) / 20));
-  useEffect(() => { setPageInput(String(page)); }, [page]);
   useEffect(() => { if (data && page > maxPage) goToPage(maxPage); }, [data, page, maxPage]);
+  useEffect(() => { if (data?.items.length) rememberDetailSequence(data.items.map((item) => item.workshopId), '/', '返回工坊搜索'); }, [data]);
   const pendingScrollRestore = useRef(true);
   const restoreScrollY = useRef(searchSession.scrollY);
   useEffect(() => {
     let navigating = false;
+    let previousY = window.scrollY;
+    let topTimer: number | null = null;
+    const clearTopTimer = () => { if (topTimer !== null) { window.clearTimeout(topTimer); topTimer = null; } };
     const rememberScroll = () => {
-      if (!navigating && !pendingScrollRestore.current) { searchSession.scrollY = window.scrollY; saveSearchSession(); }
+      const currentY = window.scrollY;
+      const jumpedToTop = previousY > 100 && currentY === 0;
+      previousY = currentY;
+      if (navigating || pendingScrollRestore.current) return;
+      if (jumpedToTop) {
+        clearTopTimer();
+        topTimer = window.setTimeout(() => {
+          topTimer = null;
+          if (!navigating && !pendingScrollRestore.current && window.scrollY === 0) { searchSession.scrollY = 0; saveSearchSession(); }
+        }, 120);
+        return;
+      }
+      clearTopTimer();
+      searchSession.scrollY = currentY; saveSearchSession();
     };
-    const prepareNavigation = () => { navigating = true; };
+    const prepareNavigation = () => { navigating = true; clearTopTimer(); };
     const click = (event: MouseEvent) => { if (event.target instanceof Element && event.target.closest('a')) prepareNavigation(); };
     window.addEventListener('scroll', rememberScroll, { passive: true });
     window.addEventListener('popstate', prepareNavigation);
     document.addEventListener('click', click, true);
     return () => {
+      clearTopTimer();
       window.removeEventListener('scroll', rememberScroll);
       window.removeEventListener('popstate', prepareNavigation);
       document.removeEventListener('click', click, true);
@@ -59,8 +79,10 @@ export function SearchPage() {
   }, []);
   useEffect(() => {
     if (loading || !pendingScrollRestore.current) return;
-    pendingScrollRestore.current = false;
-    const frame = requestAnimationFrame(() => window.scrollTo(0, restoreScrollY.current));
+    const frame = requestAnimationFrame(() => {
+      pendingScrollRestore.current = false;
+      if (restoreScrollY.current > 0) window.scrollTo(0, restoreScrollY.current);
+    });
     return () => cancelAnimationFrame(frame);
   }, [loading]);
   const refresh = () => { invalidateSearch(requestKey); reload(); };
@@ -74,10 +96,7 @@ export function SearchPage() {
     setRequestKey(nextKey); setPage(1); setQuery(nextQuery);
   };
   const goToPage = (next: number) => {
-    if (!Number.isSafeInteger(next) || next < 1 || next > maxPage) { setPageError(`请输入 1 到 ${maxPage} 之间的页码`); return; }
-    setPageError('');
-    if (next === page) { setPageInput(String(next)); return; }
-    window.scrollTo(0, 0);
+    if (next === page) return;
     searchSession.page = next; saveSearchSession();
     setPage(next); setRequestKey(searchKey(query, next, types, ratings, sort));
   };
@@ -85,20 +104,16 @@ export function SearchPage() {
   const changeRatings = (values: SearchRating[]) => { searchSession.ratings = values; searchSession.page = 1; saveSearchSession(); setRatings(values); setPage(1); };
   const changeSort = (value: SearchSort) => { searchSession.sort = value; searchSession.page = 1; saveSearchSession(); setSort(value); setPage(1); };
   return <section aria-busy={loading}>
-    <div className="page-heading"><div><p className="eyebrow">STEAM WORKSHOP</p><h1>发现下一张壁纸</h1><p>搜索官方创意工坊，将原始文件安全发布到共享壁纸库。</p></div></div>
-    <form className="search-bar" data-glass-target="search" onSubmit={submit}><input value={input} onChange={(event) => { searchSession.input = event.target.value; saveSearchSession(); setInput(event.target.value); }} placeholder="搜索壁纸、场景或艺术家…" aria-label="搜索工坊"/><button className="search-submit" aria-label="搜索"><Icon name="search" size={19}/><span>搜索</span></button></form>
-    <div className="filters"><MultiSelectFilter label="类型" options={typeOptions} selected={types} onChange={changeTypes}/><MultiSelectFilter label="内容分级" options={availableRatingOptions} selected={ratings} onChange={changeRatings}/><SortMenu options={sortOptions} value={sort} onChange={changeSort}/></div>
-    {contentFilter && <p className="filter-notice">内容过滤已开启：不显示成人和未分级内容，可在 Steam 设置中关闭。</p>}
+    <div className="page-heading"><div><h1>发现下一张壁纸</h1><p>搜索 Steam 创意工坊，按需下载到本地共享壁纸库。</p></div></div>
+    <div className="toolbar-panel cut-panel search-toolbar">
+      <div className="toolbar-primary"><form className="search-bar cut-panel cut-panel-search" data-glass-target="search" onSubmit={submit}><input value={input} onChange={(event) => { searchSession.input = event.target.value; saveSearchSession(); setInput(event.target.value); }} placeholder="搜索壁纸、场景或艺术家…" aria-label="搜索工坊"/><button className="search-submit btn-cut" aria-label="搜索"><Icon name="search" size={18}/><span>搜索</span></button></form><DensityControl value={density} onChange={setDensity}/></div>
+      <div className="filters"><MultiSelectFilter label="类型" options={typeOptions} selected={types} onChange={changeTypes}/><MultiSelectFilter label="内容分级" options={availableRatingOptions} selected={ratings} onChange={changeRatings}/><SortMenu options={sortOptions} value={sort} onChange={changeSort}/></div>
+    </div>
+    {contentFilter && <p className="filter-notice">内容过滤已开启：不显示成人和未分级内容，可在设置中关闭。</p>}
     {error && <div className="error-state">{error}<button className="text-button" onClick={refresh}>重试</button></div>}
     {loading && data && <div className="inline-loading" role="status">正在更新搜索结果…</div>}
-    {loading && !data ? <div className="loading" role="status">正在连接 Steam 创意工坊…</div> : <div className={`wallpaper-grid${loading ? ' is-loading' : ''}`}>{data?.items.map((item) => <WallpaperCard key={item.workshopId} item={item} showStats onFavoriteChange={refresh} action={item.localStatus === 'not_downloaded' ? <button className="card-icon-action" aria-label={busy === item.workshopId ? '正在入队' : '下载'} title="下载" disabled={busy === item.workshopId} onClick={() => void download(item.workshopId)}><Icon name="download" size={18}/></button> : null}/>)}</div>}
+    {loading && !data ? <SkeletonGrid label="正在连接 Steam 创意工坊…"/> : <div className={`wallpaper-grid${density === 'compact' ? ' is-compact' : ''}${loading ? ' is-loading' : ''}`}>{data?.items.map((item) => <WallpaperCard key={item.workshopId} item={item} mode="search" onFavoriteChange={refresh} onDownload={(id) => void download(id)} downloading={busy === item.workshopId}/>)}</div>}
     {!loading && data && !data.items.length && <div className="empty-state">没有找到匹配的壁纸。</div>}
-    <div className="pagination">
-      <button className="secondary" disabled={loading || !data || page <= 1} onClick={() => goToPage(page - 1)}>上一页</button>
-      <form className="page-jump" onSubmit={(event) => { event.preventDefault(); goToPage(Number(pageInput)); }}><input aria-label="页码" type="number" min="1" max={maxPage} step="1" value={pageInput} disabled={loading || !data} onChange={(event) => { setPageInput(event.target.value); setPageError(''); }}/><button className="secondary" disabled={loading || !data}>跳转</button></form>
-      <span>共 {maxPage} 页 · {data?.total || 0} 项</span>
-      <button className="secondary" disabled={loading || !data || page >= maxPage} onClick={() => goToPage(page + 1)}>下一页</button>
-    </div>
-    {pageError && <p className="page-error" role="alert">{pageError}</p>}
+    <Pagination page={page} pageSize={20} total={data?.total || 0} loading={loading} onPageChange={goToPage}/>
   </section>;
 }

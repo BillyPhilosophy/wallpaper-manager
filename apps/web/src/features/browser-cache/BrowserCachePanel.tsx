@@ -17,7 +17,7 @@ export function BrowserCachePanel() {
     try { await clear(); await refreshUsage(); }
     finally { setClearing(false); }
   };
-  return <article className="settings-card">
+  return <article className="settings-card cut-panel">
     <h2>视频缓存</h2>
     <p>默认关闭。开启后仅缓存详情页中的视频实时预览；动态背景、Scene 和 Web 继续使用原生 HTTP 缓存。</p>
     <label className="content-filter-toggle"><input type="checkbox" role="switch" checked={enabled && supported} disabled={!supported} onChange={(event) => setEnabled(event.target.checked)}/>仅视频离线缓存</label>
