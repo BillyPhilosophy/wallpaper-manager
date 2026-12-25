@@ -33,6 +33,21 @@ describe('website authentication', () => {
     expect(() => auth.check(sessionCookie(token!).split(';')[0])).not.toThrow();
   });
 
+  it('uses remember TTL when requested and default TTL otherwise', async () => {
+    vi.stubEnv('AUTH_SESSION_REMEMBER_TTL_SECONDS', '7776000');
+    const redis = new FakeRedis();
+    const auth = new AuthService({ redis } as any);
+    const remembered = await auth.login(totp('JBSWY3DPEHPK3PXP'), true);
+    const rememberedExpires = Number(remembered!.split('.')[0]);
+    expect(rememberedExpires - Math.floor(Date.now() / 1000)).toBeGreaterThan(7775900);
+
+    redis.values.clear();
+    const normal = await auth.login(totp('JBSWY3DPEHPK3PXP'), false);
+    const normalExpires = Number(normal!.split('.')[0]);
+    expect(normalExpires - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(43200);
+    expect(normalExpires - Math.floor(Date.now() / 1000)).toBeGreaterThan(43100);
+  });
+
   it('rejects replay of a previously accepted code', async () => {
     const auth = new AuthService({ redis: new FakeRedis() } as any);
     const code = totp('JBSWY3DPEHPK3PXP');

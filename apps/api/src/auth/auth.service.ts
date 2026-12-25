@@ -9,6 +9,7 @@ export class AuthService {
   private readonly sessionSecret = process.env.AUTH_SESSION_SECRET || '';
   readonly enabled = Boolean(this.totpSecret && this.sessionSecret);
   readonly sessionTtlSeconds = Number(process.env.AUTH_SESSION_TTL_SECONDS || 43_200);
+  readonly sessionRememberTtlSeconds = Number(process.env.AUTH_SESSION_REMEMBER_TTL_SECONDS || 7_776_000);
 
   constructor(private readonly infra: Infrastructure) {}
 
@@ -19,7 +20,7 @@ export class AuthService {
     }
   }
 
-  async login(code: string): Promise<string | null> {
+  async login(code: string, remember = false): Promise<string | null> {
     this.assertConfiguration();
     if (!this.enabled) return null;
     const attempts = Number(await this.infra.redis.get('auth:login-attempts') || 0);
@@ -31,7 +32,7 @@ export class AuthService {
       throw new UnauthorizedException({ code: 'AUTH_INVALID', message: '验证码无效、已使用或已过期' });
     }
     await this.infra.redis.del('auth:login-attempts');
-    return createSession(this.sessionSecret, Date.now(), this.sessionTtlSeconds);
+    return createSession(this.sessionSecret, Date.now(), remember ? this.sessionRememberTtlSeconds : this.sessionTtlSeconds);
   }
 
   private assertConfiguration(): void {

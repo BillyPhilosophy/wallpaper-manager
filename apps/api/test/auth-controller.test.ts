@@ -37,12 +37,22 @@ describe('authentication HTTP endpoints', () => {
   it('sets a secure session cookie and rejects replay over HTTP', async () => {
     await request(app).get('/api/auth/check').expect(401);
     const code = totp('JBSWY3DPEHPK3PXP');
-    const login = await request(app).post('/api/auth/login').send({ code }).expect(200);
+    const login = await request(app).post('/api/auth/login').send({ code, remember: true }).expect(200);
     const cookie = login.headers['set-cookie'][0];
     expect(cookie).toContain('HttpOnly; Secure; SameSite=Strict');
+    expect(cookie).toContain('Max-Age=7776000');
     await request(app).get('/api/auth/check').set('Cookie', cookie).expect(204);
     await request(app).post('/api/auth/login').send({ code }).expect(401);
     const logout = await request(app).post('/api/auth/logout').set('Cookie', cookie).expect(204);
     expect(logout.headers['set-cookie'][0]).toContain('Max-Age=0');
+  });
+
+  it('issues a non-persistent session cookie when remember is false', async () => {
+    const code = totp('JBSWY3DPEHPK3PXP');
+    const login = await request(app).post('/api/auth/login').send({ code, remember: false }).expect(200);
+    const cookie = login.headers['set-cookie'][0];
+    expect(cookie).toContain('HttpOnly; Secure');
+    expect(cookie).not.toContain('Max-Age');
+    await request(app).get('/api/auth/check').set('Cookie', cookie).expect(204);
   });
 });

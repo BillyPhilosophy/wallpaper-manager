@@ -32,8 +32,9 @@ export function sessionFromCookie(cookieHeader: string | undefined): string | un
   return undefined;
 }
 
-export function sessionCookie(token: string, ttlSeconds = 43_200): string {
-  return `${sessionCookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${ttlSeconds}`;
+export function sessionCookie(token: string, ttlSeconds = 43_200, persistent = true): string {
+  const base = `${sessionCookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict`;
+  return persistent ? `${base}; Max-Age=${ttlSeconds}` : base;
 }
 
 export function clearSessionCookie(): string {

@@ -102,6 +102,95 @@ test('touch cards expose actions, group chips work and floating batch bar stays 
   expect(buttonBox && thumbBox && buttonBox.x + buttonBox.width <= thumbBox.x + thumbBox.width && buttonBox.y + buttonBox.height <= thumbBox.y + thumbBox.height).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('mobile inputs keep 16px font on focus and pages never scroll horizontally', async ({ page }) => {
+  await mockCommon(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/workshop/search**', (route) => route.fulfill({ json: { items: [items[0]], cursor: null, total: 80 } }));
+  await page.route('**/api/wallpapers?**', (route) => route.fulfill({ json: { items: [items[0]], page: 1, pageSize: 24, total: 80 } }));
+  await page.route('**/api/favorites?**', (route) => route.fulfill({ json: { items: [items[0]], page: 1, pageSize: 24, total: 80 } }));
+  await page.route('**/api/workshop/subscriptions/sync', (route) => route.fulfill({ json: { status: 'idle' } }));
+  await page.route('**/api/downloads?**', (route) => route.fulfill({ json: { items: [], total: 0 } }));
+  await page.route('**/api/downloads/sync**', (route) => route.fulfill({ json: { status: 'idle' } }));
+  await page.route('**/api/subscriptions/**', (route) => route.fulfill({ json: { status: 'idle' } }));
+  await page.route('**/api/system/capabilities', (route) => route.fulfill({ json: { workerReady: true, steamAuthenticated: false, steamApiKeyConfigured: true, livePreviewTypes: ['scene', 'web'], webwallglVersion: '3.0.2' } }));
+  await page.route('**/api/steam/auth/**', (route) => route.fulfill({ json: { status: 'auth_required', message: null, accountName: null, steamId: null, updatedAt: new Date().toISOString(), qrCode: null } }));
+  await page.route('**/api/steam/subscriptions**', (route) => route.fulfill({ json: { items: [items[0]], page: 1, pageSize: 24, total: 80 } }));
+
+  const assertNoHorizontalOverflow = async (label: string) => {
+    const metrics = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      vw: window.innerWidth,
+      offenders: Array.from(document.querySelectorAll('main input, main select, .toolbar-panel, .settings-card, .mobile-tab-bar'))
+        .filter((el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden' && (rect.right > window.innerWidth + 1 || rect.left < -1);
+        })
+        .map((el) => `${el.tagName}.${(el as HTMLElement).className}`),
+    }));
+    expect(metrics.doc, `${label} document scrollWidth`).toBeLessThanOrEqual(metrics.vw);
+    expect(metrics.body, `${label} body scrollWidth`).toBeLessThanOrEqual(metrics.vw);
+    expect(metrics.offenders, `${label} overflowing elements`).toEqual([]);
+  };
+
+  const assertInputsZoomSafe = async (expectedMin: number) => {
+    const inputs = page.locator('main input:visible:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), main select:visible, .bulk-group-bar select:visible');
+    const count = await inputs.count();
+    expect(count, 'expected text inputs on page').toBeGreaterThanOrEqual(expectedMin);
+    for (let index = 0; index < count; index++) {
+      const input = inputs.nth(index);
+      await input.focus();
+      const fontSize = await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize, `input #${index} focused font-size`).toBeGreaterThanOrEqual(16);
+      const scaleAfterFocus = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+      expect(scaleAfterFocus).toBe(1);
+      await page.keyboard.press('Escape');
+    }
+  };
+
+  await page.goto('/');
+  await expect(page.getByLabel('搜索工坊')).toBeVisible();
+  await assertInputsZoomSafe(1);
+  await assertNoHorizontalOverflow('search');
+
+  await page.goto('/library');
+  await expect(page.getByLabel('筛选标题或 ID')).toBeVisible();
+  await expect(page.getByLabel('页码')).toBeVisible();
+  await page.getByRole('button', { name: '批量分组', exact: true }).click();
+  await expect(page.locator('.bulk-group-bar')).toBeVisible();
+  await assertInputsZoomSafe(3);
+  await assertNoHorizontalOverflow('library bulk');
+
+  await page.goto('/favorites');
+  await expect(page.getByLabel('筛选标题或 ID')).toBeVisible();
+  await assertInputsZoomSafe(2);
+  await assertNoHorizontalOverflow('favorites');
+
+  await page.goto('/subscriptions');
+  await expect(page.getByPlaceholder('填写后同步并保存；留空使用已保存值')).toBeVisible();
+  await assertInputsZoomSafe(2);
+  await assertNoHorizontalOverflow('subscriptions');
+
+  await page.goto('/settings');
+  await expect(page.locator('.settings-card form input[type="password"]')).toBeVisible();
+  await assertInputsZoomSafe(2);
+  await assertNoHorizontalOverflow('settings');
+
+  await page.goto('/groups');
+  await expect(page.getByPlaceholder('例如：夜景、动漫、常用')).toBeVisible();
+  await assertInputsZoomSafe(1);
+  await assertNoHorizontalOverflow('groups');
+
+  const guards = await page.evaluate(() => ({
+    viewport: document.querySelector('meta[name="viewport"]')?.getAttribute('content') || '',
+    htmlTouchAction: getComputedStyle(document.documentElement).touchAction,
+  }));
+  expect(guards.viewport).toContain('viewport-fit=cover');
+  expect(guards.viewport).not.toContain('user-scalable=no');
+  expect(guards.htmlTouchAction).toBe('manipulation');
+});
 });
 
 test('settings preview and group color palette work on desktop and mobile', async ({ page }) => {
