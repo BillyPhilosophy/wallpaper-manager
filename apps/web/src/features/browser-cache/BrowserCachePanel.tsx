@@ -18,9 +18,9 @@ export function BrowserCachePanel() {
     finally { setClearing(false); }
   };
   return <article className="settings-card cut-panel">
-    <h2>视频缓存</h2>
-    <p>默认关闭。开启后仅缓存详情页中的视频实时预览；动态背景、Scene 和 Web 继续使用原生 HTTP 缓存。</p>
-    <label className="content-filter-toggle"><input type="checkbox" role="switch" checked={enabled && supported} disabled={!supported} onChange={(event) => setEnabled(event.target.checked)}/>仅视频离线缓存</label>
+    <h2>壁纸资源缓存</h2>
+    <p>默认关闭。开启后会在当前浏览器缓存访问过的视频预览、动态背景和 Scene / Web 壁纸资源，再次打开更快；空间不足时自动淘汰最久未使用的文件。</p>
+    <label className="content-filter-toggle"><input type="checkbox" role="switch" checked={enabled && supported} disabled={!supported} onChange={(event) => setEnabled(event.target.checked)}/>缓存壁纸资源到本浏览器</label>
     {!supported && <p>当前浏览器不支持 Service Worker 或 Cache Storage，无法管理已有缓存。</p>}
     <div className="setting-row"><span>缓存占用</span><strong>{formatBytes(usage.bytes)} · {usage.entries} 个文件</strong></div>
     <button type="button" className="secondary" disabled={!supported || clearing} onClick={() => void runClear()}>{clearing ? '正在清除…' : '清除浏览器缓存'}</button>

@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ContentRating, PreviewDescriptor, WallpaperType } from '@wallpaper-manager/contracts';
 
 export class WallpaperFileError extends Error {
@@ -99,6 +99,15 @@ export async function listWallpaperResources(steamRoot: string, workshopId: stri
   await assertSafeTree(directory);
   const files = await listRegularFiles(directory);
   return Promise.all(files.map(async (relative) => ({ path: relative, size: (await fs.stat(path.join(directory, ...relative.split('/')))).size })));
+}
+export async function wallpaperContentVersion(steamRoot: string, workshopId: string): Promise<string> {
+  const directory = wallpaperDirectory(steamRoot, workshopId);
+  const files = await listRegularFiles(directory);
+  const parts = await Promise.all(files.map(async (relative) => {
+    const stat = await fs.stat(path.join(directory, ...relative.split('/')));
+    return `${relative}:${stat.size}:${Math.floor(stat.mtimeMs * 1000)}`;
+  }));
+  return createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 32);
 }
 async function isRegularFile(file: string): Promise<boolean> { try { return (await fs.lstat(file)).isFile() && !(await fs.lstat(file)).isSymbolicLink(); } catch { return false; } }
 

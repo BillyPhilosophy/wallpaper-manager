@@ -16,13 +16,13 @@ test('dynamic background renders from its descriptor when version lookup fails',
 });
 
 test('video cache is opt-in and clearing remains available', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('wallpaper-browser-cache-enabled', 'true'));
+  await page.addInitScript(() => localStorage.setItem('wallpaper-video-cache-enabled', 'false'));
   await page.route('**/api/wallpapers?**', (route) => route.fulfill({ json: { items: [], page: 1, pageSize: 100, total: 0 } }));
   await page.route('**/api/system/capabilities', (route) => route.fulfill({ json: { workerReady: true, steamAuthenticated: false, steamApiKeyConfigured: true, livePreviewTypes: ['scene', 'web'], webwallglVersion: '3.0.2' } }));
   await page.route('**/api/steam/auth/status', (route) => route.fulfill({ json: { status: 'auth_required', message: null, accountName: null, steamId: null, updatedAt: new Date().toISOString() } }));
   await page.route('**/api/steam/auth/qr', (route) => route.fulfill({ json: { status: 'auth_required', qrCode: null, updatedAt: null } }));
   await page.goto('/settings');
-  const toggle = page.getByRole('switch', { name: '仅视频离线缓存', exact: true });
+  const toggle = page.getByRole('switch', { name: '缓存壁纸资源到本浏览器', exact: true });
   await expect(toggle).toBeEnabled();
   await expect(toggle).not.toBeChecked();
   await expect(page.getByRole('button', { name: '清除浏览器缓存', exact: true })).toBeEnabled();

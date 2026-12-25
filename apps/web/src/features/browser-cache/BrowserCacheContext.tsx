@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { browserCacheUsage, clearBrowserCache, prepareBrowserCache, setBrowserCacheEnabled, type BrowserCacheUsage } from './client';
+import { browserCacheUsage, cancelBrowserCache, clearBrowserCache, prepareBrowserCache, setBrowserCacheEnabled, type BrowserCacheUsage } from './client';
 
 interface BrowserCacheValue {
   enabled: boolean;
@@ -8,6 +8,7 @@ interface BrowserCacheValue {
   usage: BrowserCacheUsage;
   setEnabled: (enabled: boolean) => void;
   prepare: (workshopId: string, version: string) => Promise<void>;
+  cancel: (workshopId: string, version?: string) => void;
   refreshUsage: () => Promise<void>;
   clear: () => Promise<void>;
 }
@@ -21,6 +22,7 @@ const BrowserCacheContext = createContext<BrowserCacheValue>({
   usage: emptyUsage,
   setEnabled: () => undefined,
   prepare: async () => undefined,
+  cancel: () => undefined,
   refreshUsage: async () => undefined,
   clear: async () => undefined,
 });
@@ -43,6 +45,7 @@ export function BrowserCacheProvider({ children }: { children: React.ReactNode }
     try { localStorage.setItem(storageKey, String(enabled)); } catch { }
     if (!supported) return;
     setBrowserCacheEnabled(enabled).catch(() => setError('浏览器缓存服务不可用，本次将继续从服务器加载'));
+    if (enabled) void navigator.storage?.persist().catch(() => false);
   }, [enabled, supported]);
 
   const setEnabled = useCallback((value: boolean) => {
@@ -51,10 +54,14 @@ export function BrowserCacheProvider({ children }: { children: React.ReactNode }
     setEnabledState(value);
   }, [supported]);
   const prepare = useCallback(async (workshopId: string, version: string) => {
-    if (!enabled || !supported) return;
+    if (!enabled || !supported || !version) return;
     try { await prepareBrowserCache(workshopId, version); }
     catch { setError('浏览器缓存服务不可用，本次将继续从服务器加载'); }
   }, [enabled, supported]);
+  const cancel = useCallback((workshopId: string, version?: string) => {
+    if (!supported || !workshopId) return;
+    void cancelBrowserCache(workshopId, version).catch(() => undefined);
+  }, [supported]);
   const refreshUsage = useCallback(async () => {
     if (!supported) return;
     try { setUsage(await browserCacheUsage()); } catch { }
@@ -64,7 +71,7 @@ export function BrowserCacheProvider({ children }: { children: React.ReactNode }
     try { await clearBrowserCache(); setUsage(emptyUsage); }
     catch { setError('清除浏览器缓存失败，请稍后重试'); }
   }, []);
-  const value = useMemo(() => ({ enabled, supported, error, usage, setEnabled, prepare, refreshUsage, clear }), [enabled, supported, error, usage, setEnabled, prepare, refreshUsage, clear]);
+  const value = useMemo(() => ({ enabled, supported, error, usage, setEnabled, prepare, cancel, refreshUsage, clear }), [enabled, supported, error, usage, setEnabled, prepare, cancel, refreshUsage, clear]);
   return <BrowserCacheContext.Provider value={value}>{children}</BrowserCacheContext.Provider>;
 }
 

@@ -4,9 +4,9 @@ import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { ACTIVE_DOWNLOAD_STATUSES, CONTENT_RATINGS, WALLPAPER_STATUSES, WALLPAPER_TYPES, type DownloadProgress } from '@wallpaper-manager/contracts';
-import { assertWorkshopId, listWallpaperResources, previewDescriptor, resolveResourcePath, safeJobId, wallpaperDirectory } from '@wallpaper-manager/wallpaper-files';
+import { assertWorkshopId, listWallpaperResources, previewDescriptor, resolveResourcePath, safeJobId, wallpaperContentVersion, wallpaperDirectory } from '@wallpaper-manager/wallpaper-files';
 import { filterValues, Infrastructure, serializeJob, serializeWallpaper } from '../common';
-import { injectWebShim, readWebShim } from './web-shim';
+import { injectWebShim, readWebShim, webwallglVersion } from './web-shim';
 
 const mime: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.pkg': 'application/octet-stream', '.tex': 'application/octet-stream', '.wasm': 'application/wasm' };
 
@@ -153,12 +153,14 @@ export class WallpapersController {
   }
   @Get('wallpapers/:workshopId/preview-descriptor')
   async preview(@Param('workshopId') id: string) {
-    const wallpaper = await this.find(id); let entry: string | null = null;
+    const wallpaper = await this.find(id); let entry: string | null = null; let contentVersion: string | null = null;
+    const steamRoot = process.env.STEAM_ROOT || './steam-data';
     if (wallpaper.status === 'downloaded') {
       const project = JSON.parse(wallpaper.metadataJson || '{}'); entry = typeof project.__entry === 'string' ? project.__entry : null;
-      if (!entry) { try { const { inspectWallpaper } = await import('@wallpaper-manager/wallpaper-files'); entry = (await inspectWallpaper(wallpaperDirectory(process.env.STEAM_ROOT || './steam-data', id))).entry; } catch { entry = null; } }
+      if (!entry) { try { const { inspectWallpaper } = await import('@wallpaper-manager/wallpaper-files'); entry = (await inspectWallpaper(wallpaperDirectory(steamRoot, id))).entry; } catch { entry = null; } }
+      try { contentVersion = `${await wallpaperContentVersion(steamRoot, id)}-${webwallglVersion()}`; } catch { contentVersion = null; }
     }
-    return previewDescriptor(id, wallpaper.type as any, entry, wallpaper.officialPreviewUrl, wallpaper.status === 'downloaded');
+    return { ...previewDescriptor(id, wallpaper.type as any, entry, wallpaper.officialPreviewUrl, wallpaper.status === 'downloaded'), contentVersion };
   }
   @Get('wallpapers/:workshopId/resources-index')
   async resourcesIndex(@Param('workshopId') id: string) {
@@ -172,7 +174,7 @@ export class WallpapersController {
     const raw = request.params.resourcePath; const relative = Array.isArray(raw) ? raw.join('/') : raw;
     const file = await resolveResourcePath(process.env.STEAM_ROOT || './steam-data', id, relative);
     const stat = await fs.stat(file); const type = mime[path.extname(file).toLowerCase()] || 'application/octet-stream';
-    response.setHeader('Content-Type', type); response.setHeader('Accept-Ranges', 'bytes'); response.setHeader('Cache-Control', 'private, max-age=600');
+    response.setHeader('Content-Type', type); response.setHeader('Accept-Ranges', 'bytes'); response.setHeader('Cache-Control', 'private, max-age=604800');
     const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs * 1000).toString(16)}"`;
     response.setHeader('ETag', etag); response.setHeader('Last-Modified', new Date(stat.mtimeMs).toUTCString());
     if (type.startsWith('text/html')) {

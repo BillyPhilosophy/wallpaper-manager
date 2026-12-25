@@ -52,6 +52,7 @@ export interface PreviewDescriptor {
   workshopId: string; mode: 'webwallgl' | 'web-sandbox' | 'local-video' | 'official-preview';
   type: WallpaperType; resourceBaseUrl?: string; entry?: string;
   fallbackPreviewUrl: string | null; degraded: boolean; message: string | null;
+  contentVersion?: string | null;
 }
 export interface Capabilities { workerReady: boolean; steamAuthenticated: boolean; livePreviewTypes: ['scene', 'web']; webwallglVersion: string }
 export interface SteamAuthState { status: SteamAuthStatus; message: string | null; accountName: string | null; steamId: string | null; updatedAt: string }
